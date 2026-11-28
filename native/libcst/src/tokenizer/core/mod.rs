@@ -79,6 +79,15 @@ use crate::tokenizer::{
 /// necessary, but we're keeping it to maintain compatibility.
 const MAX_INDENT: usize = 100;
 
+/// The maximum parenthesis nesting level at any given point in time, as tracked by
+/// `paren_stack` (which counts `()`, `[]` and `{}` together). The parser recurses
+/// through the expression grammar for every nesting level, so unbounded nesting
+/// overflows the stack and crashes the process instead of failing the parse. The
+/// grammar's own recursion guards (MAX_RECURSION_DEPTH in the parser) only cover
+/// constructions that are collected before they are built; nesting is checked here,
+/// where the depth is already tracked, in the same spirit.
+const MAX_PAREN_DEPTH: usize = 1000;
+
 // MAX_CHAR should be std::char::MAX once assoc_char_consts is stablized.
 // https://github.com/rust-lang/rust/issues/71763
 const MAX_CHAR: char = '\u{10ffff}';
@@ -131,6 +140,8 @@ pub enum TokError<'t> {
     TabSpace,
     #[error("too many indentation levels")]
     TooDeep,
+    #[error("too many nested parentheses")]
+    TooManyNestedParens,
     #[error("no matching outer block for dedent")]
     Dedent,
     #[error("unexpected characters after a line continuation")]
@@ -431,6 +442,9 @@ impl<'t> TokState<'t> {
                         tos.open_parentheses();
                     }
                     self.paren_stack.push((ch, self.text_pos.line_number()));
+                    if self.paren_stack.len() > MAX_PAREN_DEPTH {
+                        return Err(TokError::TooManyNestedParens);
+                    }
                     Ok(TokType::Op)
                 }
 
