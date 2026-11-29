@@ -1220,10 +1220,10 @@ class ConcatenatedString(BaseString):
     """
 
     #: String on the left of the concatenation.
-    left: Union[SimpleString, FormattedString]
+    left: Union[SimpleString, FormattedString, TemplatedString]
 
     #: String on the right of the concatenation.
-    right: Union[SimpleString, FormattedString, "ConcatenatedString"]
+    right: Union[SimpleString, FormattedString, TemplatedString, "ConcatenatedString"]
 
     lpar: Sequence[LeftParen] = ()
     #: Sequence of parenthesis for precidence dictation.
@@ -1249,19 +1249,31 @@ class ConcatenatedString(BaseString):
         if bool(self.right.lpar) or bool(self.right.rpar):
             raise CSTValidationError("Cannot concatenate parenthesized strings.")
 
-        # Cannot concatenate str and bytes
-        leftbytes = "b" in self.left.prefix
+        # Determine prefix properties of both sides
+        left = self.left
+        lefttstring = isinstance(left, TemplatedString)
+        leftbytes = "b" in left.prefix
+
         right = self.right
         if isinstance(right, ConcatenatedString):
+            righttstring = isinstance(right.left, TemplatedString)
             rightbytes = "b" in right.left.prefix
-        elif isinstance(right, SimpleString):
+        elif isinstance(right, (SimpleString, FormattedString)):
+            righttstring = False
             rightbytes = "b" in right.prefix
-        elif isinstance(right, FormattedString):
-            rightbytes = "b" in right.prefix
+        elif isinstance(right, TemplatedString):
+            righttstring = True
+            rightbytes = False
         else:
             raise CSTLogicError("Logic error!")
+
+        # Cannot concatenate str and bytes
         if leftbytes != rightbytes:
             raise CSTValidationError("Cannot concatenate string and bytes.")
+
+        # Cannot concatenate t-strings with non-t-strings (PEP 750)
+        if lefttstring != righttstring:
+            raise CSTValidationError("Cannot concatenate t-string and non-t-string.")
 
     def _visit_and_replace_children(self, visitor: CSTVisitorT) -> "ConcatenatedString":
         return ConcatenatedString(
@@ -1289,7 +1301,9 @@ class ConcatenatedString(BaseString):
         """
         left = self.left
         right = self.right
-        if isinstance(left, FormattedString) or isinstance(right, FormattedString):
+        if isinstance(left, (FormattedString, TemplatedString)) or isinstance(
+            right, (FormattedString, TemplatedString)
+        ):
             return None
         left_val = left.evaluated_value
         right_val = right.evaluated_value
