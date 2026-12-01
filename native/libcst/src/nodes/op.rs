@@ -40,10 +40,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedSemicolon<'r, 'a> {
     type Inflated = Semicolon<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = ParenthesizableWhitespace::SimpleWhitespace(
-            parse_simple_whitespace(config, &mut (*self.tok).whitespace_before.borrow_mut())?,
+            parse_simple_whitespace(config, &mut config.state(self.tok.whitespace_before))?,
         );
         let whitespace_after = ParenthesizableWhitespace::SimpleWhitespace(
-            parse_simple_whitespace(config, &mut (*self.tok).whitespace_after.borrow_mut())?,
+            parse_simple_whitespace(config, &mut config.state(self.tok.whitespace_after))?,
         );
         Ok(Self::Inflated {
             whitespace_before,
@@ -76,12 +76,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedComma<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?;
-        let whitespace_after = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         Ok(Self::Inflated {
             whitespace_before,
             whitespace_after,
@@ -93,7 +91,7 @@ impl<'r, 'a> DeflatedComma<'r, 'a> {
     pub fn inflate_before(self, config: &Config<'a>) -> Result<Comma<'a>> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?;
         let whitespace_after = Default::default();
         Ok(Comma {
@@ -127,12 +125,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedAssignEqual<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?;
-        let whitespace_after = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         Ok(Self::Inflated {
             whitespace_before,
             whitespace_after,
@@ -173,11 +169,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedDot<'r, 'a> {
 
 impl<'r, 'a> DeflatedDot<'r, 'a> {
     fn inflate_before(&mut self, config: &Config<'a>) -> Result<ParenthesizableWhitespace<'a>> {
-        parse_parenthesizable_whitespace(config, &mut (*self.tok).whitespace_before.borrow_mut())
+        parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_before))
     }
 
     fn inflate_after(&mut self, config: &Config<'a>) -> Result<ParenthesizableWhitespace<'a>> {
-        parse_parenthesizable_whitespace(config, &mut (*self.tok).whitespace_after.borrow_mut())
+        parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))
     }
 }
 
@@ -255,28 +251,28 @@ impl<'r, 'a> Inflate<'a> for DeflatedUnaryOp<'r, 'a> {
             Self::Plus { tok, .. } => {
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Plus { whitespace_after }
             }
             Self::Minus { tok, .. } => {
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Minus { whitespace_after }
             }
             Self::BitInvert { tok, .. } => {
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::BitInvert { whitespace_after }
             }
             Self::Not { tok, .. } => {
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Not { whitespace_after }
             }
@@ -327,11 +323,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBooleanOp<'r, 'a> {
             Self::And { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::And {
                     whitespace_before,
@@ -341,11 +337,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBooleanOp<'r, 'a> {
             Self::Or { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Or {
                     whitespace_before,
@@ -522,11 +518,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::Add { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Add {
                     whitespace_before,
@@ -536,11 +532,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::Subtract { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Subtract {
                     whitespace_before,
@@ -550,11 +546,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::Multiply { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Multiply {
                     whitespace_before,
@@ -564,11 +560,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::Divide { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Divide {
                     whitespace_before,
@@ -578,11 +574,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::FloorDivide { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::FloorDivide {
                     whitespace_before,
@@ -592,11 +588,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::Modulo { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Modulo {
                     whitespace_before,
@@ -606,11 +602,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::Power { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Power {
                     whitespace_before,
@@ -620,11 +616,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::LeftShift { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::LeftShift {
                     whitespace_before,
@@ -634,11 +630,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::RightShift { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::RightShift {
                     whitespace_before,
@@ -648,11 +644,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::BitOr { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::BitOr {
                     whitespace_before,
@@ -662,11 +658,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::BitAnd { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::BitAnd {
                     whitespace_before,
@@ -676,11 +672,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::BitXor { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::BitXor {
                     whitespace_before,
@@ -690,11 +686,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedBinaryOp<'r, 'a> {
             Self::MatrixMultiply { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::MatrixMultiply {
                     whitespace_before,
@@ -858,11 +854,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::LessThan { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::LessThan {
                     whitespace_before,
@@ -872,11 +868,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::GreaterThan { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::GreaterThan {
                     whitespace_before,
@@ -886,11 +882,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::LessThanEqual { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::LessThanEqual {
                     whitespace_before,
@@ -900,11 +896,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::GreaterThanEqual { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::GreaterThanEqual {
                     whitespace_before,
@@ -914,11 +910,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::Equal { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Equal {
                     whitespace_before,
@@ -928,11 +924,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::NotEqual { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::NotEqual {
                     whitespace_before,
@@ -942,11 +938,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::In { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::In {
                     whitespace_before,
@@ -956,11 +952,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             Self::Is { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::Is {
                     whitespace_before,
@@ -972,15 +968,15 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*is_tok).whitespace_before.borrow_mut(),
+                    &mut config.state(is_tok.whitespace_before),
                 )?;
                 let whitespace_between = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*is_tok).whitespace_after.borrow_mut(),
+                    &mut config.state(is_tok.whitespace_after),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*not_tok).whitespace_after.borrow_mut(),
+                    &mut config.state(not_tok.whitespace_after),
                 )?;
                 Self::Inflated::IsNot {
                     whitespace_before,
@@ -993,15 +989,15 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompOp<'r, 'a> {
             } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*not_tok).whitespace_before.borrow_mut(),
+                    &mut config.state(not_tok.whitespace_before),
                 )?;
                 let whitespace_between = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*not_tok).whitespace_after.borrow_mut(),
+                    &mut config.state(not_tok.whitespace_after),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*in_tok).whitespace_after.borrow_mut(),
+                    &mut config.state(in_tok.whitespace_after),
                 )?;
                 Self::Inflated::NotIn {
                     whitespace_before,
@@ -1027,12 +1023,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedColon<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?;
-        let whitespace_after = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         Ok(Self::Inflated {
             whitespace_before,
             whitespace_after,
@@ -1137,11 +1131,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::AddAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::AddAssign {
                     whitespace_before,
@@ -1151,11 +1145,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::SubtractAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::SubtractAssign {
                     whitespace_before,
@@ -1165,11 +1159,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::MultiplyAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::MultiplyAssign {
                     whitespace_before,
@@ -1179,11 +1173,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::MatrixMultiplyAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::MatrixMultiplyAssign {
                     whitespace_before,
@@ -1193,11 +1187,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::DivideAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::DivideAssign {
                     whitespace_before,
@@ -1207,11 +1201,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::ModuloAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::ModuloAssign {
                     whitespace_before,
@@ -1221,11 +1215,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::BitAndAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::BitAndAssign {
                     whitespace_before,
@@ -1235,11 +1229,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::BitOrAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::BitOrAssign {
                     whitespace_before,
@@ -1249,11 +1243,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::BitXorAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::BitXorAssign {
                     whitespace_before,
@@ -1263,11 +1257,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::LeftShiftAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::LeftShiftAssign {
                     whitespace_before,
@@ -1277,11 +1271,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::RightShiftAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::RightShiftAssign {
                     whitespace_before,
@@ -1291,11 +1285,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::PowerAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::PowerAssign {
                     whitespace_before,
@@ -1305,11 +1299,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAugOp<'r, 'a> {
             Self::FloorDivideAssign { tok, .. } => {
                 let whitespace_before = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_before.borrow_mut(),
+                    &mut config.state(tok.whitespace_before),
                 )?;
                 let whitespace_after = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*tok).whitespace_after.borrow_mut(),
+                    &mut config.state(tok.whitespace_after),
                 )?;
                 Self::Inflated::FloorDivideAssign {
                     whitespace_before,
@@ -1408,12 +1402,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedBitOr<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?;
-        let whitespace_after = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         Ok(Self::Inflated {
             whitespace_before,
             whitespace_after,

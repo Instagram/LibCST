@@ -159,14 +159,17 @@ impl<'r, 'a> Inflate<'a> for DeflatedIndentedBlock<'r, 'a> {
         // shared. This allows us to partially parse here and parse the rest of the
         // whitespace and comments on the next line, effectively making sure that
         // comments are attached to the correct node.
+        let footer_indent = config
+            .state(self.indent_tok.whitespace_before)
+            .absolute_indent;
         let footer = parse_empty_lines(
             config,
-            &mut (*self.dedent_tok).whitespace_after.borrow_mut(),
-            Some(self.indent_tok.whitespace_before.borrow().absolute_indent),
+            &mut config.state(self.dedent_tok.whitespace_after),
+            Some(footer_indent),
         )?;
         let header = parse_trailing_whitespace(
             config,
-            &mut (*self.newline_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.newline_tok.whitespace_before),
         )?;
         let mut indent = self.indent_tok.relative_indent;
         if indent == Some(config.default_indent) {
@@ -199,14 +202,12 @@ pub struct SimpleStatementSuite<'a> {
 impl<'r, 'a> Inflate<'a> for DeflatedSimpleStatementSuite<'r, 'a> {
     type Inflated = SimpleStatementSuite<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
-        let leading_whitespace = parse_simple_whitespace(
-            config,
-            &mut (*self.first_tok).whitespace_before.borrow_mut(),
-        )?;
+        let leading_whitespace =
+            parse_simple_whitespace(config, &mut config.state(self.first_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
         let trailing_whitespace = parse_trailing_whitespace(
             config,
-            &mut (*self.newline_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.newline_tok.whitespace_before),
         )?;
         Ok(Self::Inflated {
             body,
@@ -270,13 +271,13 @@ impl<'r, 'a> Inflate<'a> for DeflatedSimpleStatementLine<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.first_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.first_tok.whitespace_before),
             None,
         )?;
         let body = self.body.inflate(config)?;
         let trailing_whitespace = parse_trailing_whitespace(
             config,
-            &mut (*self.newline_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.newline_tok.whitespace_before),
         )?;
         Ok(Self::Inflated {
             body,
@@ -489,12 +490,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedAssignTarget<'r, 'a> {
     type Inflated = AssignTarget<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let target = self.target.inflate(config)?;
-        let whitespace_before_equal = parse_simple_whitespace(
-            config,
-            &mut (*self.equal_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_equal =
+            parse_simple_whitespace(config, &mut config.state(self.equal_tok.whitespace_before))?;
         let whitespace_after_equal =
-            parse_simple_whitespace(config, &mut (*self.equal_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.equal_tok.whitespace_after))?;
         Ok(Self::Inflated {
             target,
             whitespace_before_equal,
@@ -542,10 +541,8 @@ impl<'a> Codegen<'a> for Import<'a> {
 impl<'r, 'a> Inflate<'a> for DeflatedImport<'r, 'a> {
     type Inflated = Import<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
-        let whitespace_after_import = parse_simple_whitespace(
-            config,
-            &mut (*self.import_tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after_import =
+            parse_simple_whitespace(config, &mut config.state(self.import_tok.whitespace_after))?;
         let names = self.names.inflate(config)?;
         let semicolon = self.semicolon.inflate(config)?;
         Ok(Self::Inflated {
@@ -610,14 +607,12 @@ impl<'r, 'a> Inflate<'a> for DeflatedImportFrom<'r, 'a> {
     type Inflated = ImportFrom<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_from =
-            parse_simple_whitespace(config, &mut (*self.from_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.from_tok.whitespace_after))?;
 
         let module = self.module.inflate(config)?;
 
-        let whitespace_after_import = parse_simple_whitespace(
-            config,
-            &mut (*self.import_tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after_import =
+            parse_simple_whitespace(config, &mut config.state(self.import_tok.whitespace_after))?;
 
         let mut relative = inflate_dots(self.relative, config)?;
         let mut whitespace_before_import = Default::default();
@@ -635,7 +630,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedImportFrom<'r, 'a> {
         } else {
             whitespace_before_import = parse_simple_whitespace(
                 config,
-                &mut (*self.import_tok).whitespace_before.borrow_mut(),
+                &mut config.state(self.import_tok.whitespace_before),
             )?;
         }
 
@@ -671,7 +666,7 @@ fn inflate_dots<'r, 'a>(
             // parsed as a single ELLIPSIS token. In this case the token's
             // whitespace_before belongs to the first dot, but the whitespace_after is
             // moved to the 3rd dot (by swapping it twice)
-            if last_tokref.start_pos == dot.tok.start_pos {
+            if std::ptr::eq(*last_tokref, dot.tok) {
                 let mut subsequent_dot = Dot {
                     whitespace_before: Default::default(),
                     whitespace_after: Default::default(),
@@ -734,11 +729,9 @@ impl<'r, 'a> Inflate<'a> for DeflatedLazyImport<'r, 'a> {
     type Inflated = LazyImport<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_lazy =
-            parse_simple_whitespace(config, &mut (*self.lazy_tok).whitespace_after.borrow_mut())?;
-        let whitespace_after_import = parse_simple_whitespace(
-            config,
-            &mut (*self.import_tok).whitespace_after.borrow_mut(),
-        )?;
+            parse_simple_whitespace(config, &mut config.state(self.lazy_tok.whitespace_after))?;
+        let whitespace_after_import =
+            parse_simple_whitespace(config, &mut config.state(self.import_tok.whitespace_after))?;
         let names = self.names.inflate(config)?;
         let semicolon = self.semicolon.inflate(config)?;
         Ok(Self::Inflated {
@@ -808,14 +801,12 @@ impl<'r, 'a> Inflate<'a> for DeflatedLazyImportFrom<'r, 'a> {
     type Inflated = LazyImportFrom<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_lazy =
-            parse_simple_whitespace(config, &mut (*self.lazy_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.lazy_tok.whitespace_after))?;
         let whitespace_after_from =
-            parse_simple_whitespace(config, &mut (*self.from_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.from_tok.whitespace_after))?;
         let module = self.module.inflate(config)?;
-        let whitespace_after_import = parse_simple_whitespace(
-            config,
-            &mut (*self.import_tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after_import =
+            parse_simple_whitespace(config, &mut config.state(self.import_tok.whitespace_after))?;
         let mut relative = inflate_dots(self.relative, config)?;
         let mut whitespace_before_import = Default::default();
         if !relative.is_empty() && module.is_none() {
@@ -829,7 +820,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedLazyImportFrom<'r, 'a> {
         } else {
             whitespace_before_import = parse_simple_whitespace(
                 config,
-                &mut (*self.import_tok).whitespace_before.borrow_mut(),
+                &mut config.state(self.import_tok.whitespace_before),
             )?;
         }
         let lpar = self.lpar.inflate(config)?;
@@ -920,11 +911,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedAsName<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before_as = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.as_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.as_tok.whitespace_before),
         )?;
         let whitespace_after_as = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.as_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.as_tok.whitespace_after),
         )?;
         let name = self.name.inflate(config)?;
         Ok(Self::Inflated {
@@ -1034,12 +1025,12 @@ impl<'r, 'a> Inflate<'a> for DeflatedFunctionDef<'r, 'a> {
         let mut decorators = self.decorators.inflate(config)?;
         let (asynchronous, leading_lines) = if let Some(asy) = self.async_tok.as_mut() {
             let whitespace_after =
-                parse_parenthesizable_whitespace(config, &mut asy.whitespace_after.borrow_mut())?;
+                parse_parenthesizable_whitespace(config, &mut config.state(asy.whitespace_after))?;
             (
                 Some(Asynchronous { whitespace_after }),
                 Some(parse_empty_lines(
                     config,
-                    &mut asy.whitespace_before.borrow_mut(),
+                    &mut config.state(asy.whitespace_before),
                     None,
                 )?),
             )
@@ -1052,7 +1043,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedFunctionDef<'r, 'a> {
         } else {
             parse_empty_lines(
                 config,
-                &mut (*self.def_tok).whitespace_before.borrow_mut(),
+                &mut config.state(self.def_tok.whitespace_before),
                 None,
             )?
         };
@@ -1065,7 +1056,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedFunctionDef<'r, 'a> {
         }
 
         let whitespace_after_def =
-            parse_simple_whitespace(config, &mut (*self.def_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.def_tok.whitespace_after))?;
 
         let name = self.name.inflate(config)?;
 
@@ -1077,30 +1068,28 @@ impl<'r, 'a> Inflate<'a> for DeflatedFunctionDef<'r, 'a> {
             let rbracket_tok = tp.rbracket.tok.clone();
             whitespace_after_name = parse_simple_whitespace(
                 config,
-                &mut tp.lbracket.tok.whitespace_before.borrow_mut(),
+                &mut config.state(tp.lbracket.tok.whitespace_before),
             )?;
             type_parameters = Some(tp.inflate(config)?);
             whitespace_after_type_parameters =
-                parse_simple_whitespace(config, &mut rbracket_tok.whitespace_after.borrow_mut())?;
+                parse_simple_whitespace(config, &mut config.state(rbracket_tok.whitespace_after))?;
         } else {
             whitespace_after_name = parse_simple_whitespace(
                 config,
-                &mut self.open_paren_tok.whitespace_before.borrow_mut(),
+                &mut config.state(self.open_paren_tok.whitespace_before),
             )?;
         }
 
         let whitespace_before_params = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.open_paren_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.open_paren_tok.whitespace_after),
         )?;
         let mut params = self.params.inflate(config)?;
-        adjust_parameters_trailing_whitespace(config, &mut params, &self.close_paren_tok)?;
+        adjust_parameters_trailing_whitespace(config, &mut params, self.close_paren_tok)?;
 
         let returns = self.returns.inflate(config)?;
-        let whitespace_before_colon = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
 
         let body = self.body.inflate(config)?;
         Ok(Self::Inflated {
@@ -1151,15 +1140,15 @@ impl<'r, 'a> Inflate<'a> for DeflatedDecorator<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.at_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.at_tok.whitespace_before),
             None,
         )?;
         let whitespace_after_at =
-            parse_simple_whitespace(config, &mut (*self.at_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.at_tok.whitespace_after))?;
         let decorator = self.decorator.inflate(config)?;
         let trailing_whitespace = parse_trailing_whitespace(
             config,
-            &mut (*self.newline_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.newline_tok.whitespace_before),
         )?;
         Ok(Self::Inflated {
             decorator,
@@ -1222,16 +1211,14 @@ impl<'r, 'a> Inflate<'a> for DeflatedIf<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.if_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.if_tok.whitespace_before),
             None,
         )?;
         let whitespace_before_test =
-            parse_simple_whitespace(config, &mut (*self.if_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.if_tok.whitespace_after))?;
         let test = self.test.inflate(config)?;
-        let whitespace_after_test = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_after_test =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
         let orelse = self.orelse.inflate(config)?;
 
@@ -1285,13 +1272,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedElse<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.else_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.else_tok.whitespace_before),
             None,
         )?;
-        let whitespace_before_colon = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
 
         Ok(Self::Inflated {
@@ -1332,12 +1317,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedAnnotation<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before_indicator = Some(parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?);
-        let whitespace_after_indicator = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after_indicator =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         let annotation = self.annotation.inflate(config)?;
         Ok(Self::Inflated {
             annotation,
@@ -1432,7 +1415,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedReturn<'r, 'a> {
         let whitespace_after_return = if self.value.is_some() {
             Some(parse_simple_whitespace(
                 config,
-                &mut (*self.return_tok).whitespace_after.borrow_mut(),
+                &mut config.state(self.return_tok.whitespace_after),
             )?)
         } else {
             // otherwise space is owned by semicolon or small statement
@@ -1487,10 +1470,8 @@ impl<'a> Codegen<'a> for Assert<'a> {
 impl<'r, 'a> Inflate<'a> for DeflatedAssert<'r, 'a> {
     type Inflated = Assert<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
-        let whitespace_after_assert = parse_simple_whitespace(
-            config,
-            &mut (*self.assert_tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after_assert =
+            parse_simple_whitespace(config, &mut config.state(self.assert_tok.whitespace_after))?;
 
         let test = self.test.inflate(config)?;
         let comma = self.comma.inflate(config)?;
@@ -1529,7 +1510,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedRaise<'r, 'a> {
         let whitespace_after_raise = if self.exc.is_some() {
             Some(parse_simple_whitespace(
                 config,
-                &mut (*self.raise_tok).whitespace_after.borrow_mut(),
+                &mut config.state(self.raise_tok.whitespace_after),
             )?)
         } else {
             Default::default()
@@ -1622,7 +1603,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedGlobal<'r, 'a> {
     type Inflated = Global<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_global =
-            parse_simple_whitespace(config, &mut (*self.tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         let names = self.names.inflate(config)?;
         let semicolon = self.semicolon.inflate(config)?;
         Ok(Self::Inflated {
@@ -1667,7 +1648,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedNonlocal<'r, 'a> {
     type Inflated = Nonlocal<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_nonlocal =
-            parse_simple_whitespace(config, &mut (*self.tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         let names = self.names.inflate(config)?;
         let semicolon = self.semicolon.inflate(config)?;
         Ok(Self::Inflated {
@@ -1750,12 +1731,12 @@ impl<'r, 'a> Inflate<'a> for DeflatedFor<'r, 'a> {
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let (asynchronous, leading_lines) = if let Some(asy) = self.async_tok.as_mut() {
             let whitespace_after =
-                parse_parenthesizable_whitespace(config, &mut asy.whitespace_after.borrow_mut())?;
+                parse_parenthesizable_whitespace(config, &mut config.state(asy.whitespace_after))?;
             (
                 Some(Asynchronous { whitespace_after }),
                 Some(parse_empty_lines(
                     config,
-                    &mut asy.whitespace_before.borrow_mut(),
+                    &mut config.state(asy.whitespace_before),
                     None,
                 )?),
             )
@@ -1767,22 +1748,20 @@ impl<'r, 'a> Inflate<'a> for DeflatedFor<'r, 'a> {
         } else {
             parse_empty_lines(
                 config,
-                &mut (*self.for_tok).whitespace_before.borrow_mut(),
+                &mut config.state(self.for_tok.whitespace_before),
                 None,
             )?
         };
         let whitespace_after_for =
-            parse_simple_whitespace(config, &mut (*self.for_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.for_tok.whitespace_after))?;
         let target = self.target.inflate(config)?;
         let whitespace_before_in =
-            parse_simple_whitespace(config, &mut (*self.in_tok).whitespace_before.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.in_tok.whitespace_before))?;
         let whitespace_after_in =
-            parse_simple_whitespace(config, &mut (*self.in_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.in_tok.whitespace_after))?;
         let iter = self.iter.inflate(config)?;
-        let whitespace_before_colon = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
 
         let body = self.body.inflate(config)?;
         let orelse = self.orelse.inflate(config)?;
@@ -1839,16 +1818,14 @@ impl<'r, 'a> Inflate<'a> for DeflatedWhile<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.while_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.while_tok.whitespace_before),
             None,
         )?;
         let whitespace_after_while =
-            parse_simple_whitespace(config, &mut (*self.while_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.while_tok.whitespace_after))?;
         let test = self.test.inflate(config)?;
-        let whitespace_before_colon = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
         let orelse = self.orelse.inflate(config)?;
 
@@ -1939,7 +1916,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedClassDef<'r, 'a> {
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let mut leading_lines = parse_empty_lines(
             config,
-            &mut (*self.class_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.class_tok.whitespace_before),
             None,
         )?;
         let mut decorators = self.decorators.inflate(config)?;
@@ -1950,7 +1927,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedClassDef<'r, 'a> {
         }
 
         let whitespace_after_class =
-            parse_simple_whitespace(config, &mut (*self.class_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.class_tok.whitespace_after))?;
         let name = self.name.inflate(config)?;
 
         let (mut whitespace_after_name, mut type_parameters, mut whitespace_after_type_parameters) =
@@ -1960,14 +1937,14 @@ impl<'r, 'a> Inflate<'a> for DeflatedClassDef<'r, 'a> {
             let rbracket_tok = tparams.rbracket.tok.clone();
             whitespace_after_name = parse_simple_whitespace(
                 config,
-                &mut tparams.lbracket.tok.whitespace_before.borrow_mut(),
+                &mut config.state(tparams.lbracket.tok.whitespace_before),
             )?;
             type_parameters = Some(tparams.inflate(config)?);
             whitespace_after_type_parameters =
-                parse_simple_whitespace(config, &mut rbracket_tok.whitespace_after.borrow_mut())?;
+                parse_simple_whitespace(config, &mut config.state(rbracket_tok.whitespace_after))?;
         } else if let Some(lpar_tok) = self.lpar_tok.as_mut() {
             whitespace_after_name =
-                parse_simple_whitespace(config, &mut lpar_tok.whitespace_before.borrow_mut())?;
+                parse_simple_whitespace(config, &mut config.state(lpar_tok.whitespace_before))?;
         }
 
         let lpar = self.lpar.inflate(config)?;
@@ -1975,10 +1952,8 @@ impl<'r, 'a> Inflate<'a> for DeflatedClassDef<'r, 'a> {
         let keywords = self.keywords.inflate(config)?;
         let rpar = self.rpar.inflate(config)?;
 
-        let whitespace_before_colon = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
 
         Ok(Self::Inflated {
@@ -2035,13 +2010,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedFinally<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.finally_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.finally_tok.whitespace_before),
             None,
         )?;
-        let whitespace_before_colon = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
         Ok(Self::Inflated {
             body,
@@ -2090,21 +2063,16 @@ impl<'r, 'a> Inflate<'a> for DeflatedExceptHandler<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.except_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.except_tok.whitespace_before),
             None,
         )?;
-        let whitespace_after_except = parse_simple_whitespace(
-            config,
-            &mut (*self.except_tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after_except =
+            parse_simple_whitespace(config, &mut config.state(self.except_tok.whitespace_after))?;
 
         let r#type = self.r#type.inflate(config)?;
         let name = self.name.inflate(config)?;
         let whitespace_before_colon = if name.is_some() {
-            parse_simple_whitespace(
-                config,
-                &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-            )?
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?
         } else {
             Default::default()
         };
@@ -2162,18 +2130,18 @@ impl<'r, 'a> Inflate<'a> for DeflatedExceptStarHandler<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut self.except_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.except_tok.whitespace_before),
             None,
         )?;
         let whitespace_after_except =
-            parse_simple_whitespace(config, &mut self.except_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.except_tok.whitespace_after))?;
         let whitespace_after_star =
-            parse_simple_whitespace(config, &mut self.star_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.star_tok.whitespace_after))?;
 
         let r#type = self.r#type.inflate(config)?;
         let name = self.name.inflate(config)?;
         let whitespace_before_colon = if name.is_some() {
-            parse_simple_whitespace(config, &mut self.colon_tok.whitespace_before.borrow_mut())?
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?
         } else {
             Default::default()
         };
@@ -2231,11 +2199,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedTry<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.try_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.try_tok.whitespace_before),
             None,
         )?;
         let whitespace_before_colon =
-            parse_simple_whitespace(config, &mut (*self.try_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.try_tok.whitespace_after))?;
         let body = self.body.inflate(config)?;
         let handlers = self.handlers.inflate(config)?;
         let orelse = self.orelse.inflate(config)?;
@@ -2291,11 +2259,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedTryStar<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut (*self.try_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.try_tok.whitespace_before),
             None,
         )?;
         let whitespace_before_colon =
-            parse_simple_whitespace(config, &mut (*self.try_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.try_tok.whitespace_after))?;
         let body = self.body.inflate(config)?;
         let handlers = self.handlers.inflate(config)?;
         let orelse = self.orelse.inflate(config)?;
@@ -2463,12 +2431,12 @@ impl<'r, 'a> Inflate<'a> for DeflatedWith<'r, 'a> {
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let (asynchronous, leading_lines) = if let Some(asy) = self.async_tok.as_mut() {
             let whitespace_after =
-                parse_parenthesizable_whitespace(config, &mut asy.whitespace_after.borrow_mut())?;
+                parse_parenthesizable_whitespace(config, &mut config.state(asy.whitespace_after))?;
             (
                 Some(Asynchronous { whitespace_after }),
                 Some(parse_empty_lines(
                     config,
-                    &mut asy.whitespace_before.borrow_mut(),
+                    &mut config.state(asy.whitespace_before),
                     None,
                 )?),
             )
@@ -2481,13 +2449,13 @@ impl<'r, 'a> Inflate<'a> for DeflatedWith<'r, 'a> {
         } else {
             parse_empty_lines(
                 config,
-                &mut (*self.with_tok).whitespace_before.borrow_mut(),
+                &mut config.state(self.with_tok.whitespace_before),
                 None,
             )?
         };
 
         let whitespace_after_with =
-            parse_simple_whitespace(config, &mut (*self.with_tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.with_tok.whitespace_after))?;
         let lpar = self.lpar.map(|lpar| lpar.inflate(config)).transpose()?;
         let len = self.items.len();
         let items = self
@@ -2502,10 +2470,8 @@ impl<'r, 'a> Inflate<'a> for DeflatedWith<'r, 'a> {
         } else {
             Default::default()
         };
-        let whitespace_before_colon = parse_simple_whitespace(
-            config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
-        )?;
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
 
         Ok(Self::Inflated {
@@ -2565,7 +2531,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedDel<'r, 'a> {
     type Inflated = Del<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_del =
-            parse_simple_whitespace(config, &mut (*self.tok).whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         let target = self.target.inflate(config)?;
         let semicolon = self.semicolon.inflate(config)?;
         Ok(Self::Inflated {
@@ -2644,26 +2610,29 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatch<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut self.match_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.match_tok.whitespace_before),
             None,
         )?;
         let whitespace_after_match =
-            parse_simple_whitespace(config, &mut self.match_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.match_tok.whitespace_after))?;
         let subject = self.subject.inflate(config)?;
         let whitespace_before_colon =
-            parse_simple_whitespace(config, &mut self.colon_tok.whitespace_before.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let whitespace_after_colon =
-            parse_trailing_whitespace(config, &mut self.colon_tok.whitespace_after.borrow_mut())?;
+            parse_trailing_whitespace(config, &mut config.state(self.colon_tok.whitespace_after))?;
         let mut indent = self.indent_tok.relative_indent;
         if indent == Some(config.default_indent) {
             indent = None;
         }
         let cases = self.cases.inflate(config)?;
         // See note about footers in `IndentedBlock`'s inflate fn
+        let footer_indent = config
+            .state(self.indent_tok.whitespace_before)
+            .absolute_indent;
         let footer = parse_empty_lines(
             config,
-            &mut self.dedent_tok.whitespace_after.borrow_mut(),
-            Some(self.indent_tok.whitespace_before.borrow().absolute_indent),
+            &mut config.state(self.dedent_tok.whitespace_after),
+            Some(footer_indent),
         )?;
         Ok(Self::Inflated {
             subject,
@@ -2721,24 +2690,24 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatchCase<'r, 'a> {
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let leading_lines = parse_empty_lines(
             config,
-            &mut self.case_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.case_tok.whitespace_before),
             None,
         )?;
         let whitespace_after_case =
-            parse_simple_whitespace(config, &mut self.case_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.case_tok.whitespace_after))?;
         let pattern = self.pattern.inflate(config)?;
         let (whitespace_before_if, whitespace_after_if, guard) =
             if let Some(if_tok) = self.if_tok.as_mut() {
                 (
-                    parse_simple_whitespace(config, &mut if_tok.whitespace_before.borrow_mut())?,
-                    parse_simple_whitespace(config, &mut if_tok.whitespace_after.borrow_mut())?,
+                    parse_simple_whitespace(config, &mut config.state(if_tok.whitespace_before))?,
+                    parse_simple_whitespace(config, &mut config.state(if_tok.whitespace_after))?,
                     self.guard.inflate(config)?,
                 )
             } else {
                 Default::default()
             };
         let whitespace_before_colon =
-            parse_simple_whitespace(config, &mut self.colon_tok.whitespace_before.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
         let body = self.body.inflate(config)?;
         Ok(Self::Inflated {
             pattern,
@@ -2805,12 +2774,6 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatchValue<'r, 'a> {
 }
 
 impl<'r, 'a> ParenthesizedDeflatedNode<'r, 'a> for DeflatedMatchValue<'r, 'a> {
-    fn lpar(&self) -> &Vec<DeflatedLeftParen<'r, 'a>> {
-        self.value.lpar()
-    }
-    fn rpar(&self) -> &Vec<DeflatedRightParen<'r, 'a>> {
-        self.value.rpar()
-    }
     fn with_parens(
         self,
         left: DeflatedLeftParen<'r, 'a>,
@@ -2862,12 +2825,6 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatchSingleton<'r, 'a> {
 }
 
 impl<'r, 'a> ParenthesizedDeflatedNode<'r, 'a> for DeflatedMatchSingleton<'r, 'a> {
-    fn lpar(&self) -> &Vec<DeflatedLeftParen<'r, 'a>> {
-        self.value.lpar()
-    }
-    fn rpar(&self) -> &Vec<DeflatedRightParen<'r, 'a>> {
-        self.value.rpar()
-    }
     fn with_parens(
         self,
         left: DeflatedLeftParen<'r, 'a>,
@@ -3104,7 +3061,7 @@ impl<'r, 'a> DeflatedMatchStar<'r, 'a> {
     fn inflate_element(self, config: &Config<'a>, last_element: bool) -> Result<MatchStar<'a>> {
         let whitespace_before_name = parse_parenthesizable_whitespace(
             config,
-            &mut self.star_tok.whitespace_after.borrow_mut(),
+            &mut config.state(self.star_tok.whitespace_after),
         )?;
         let name = self.name.inflate(config)?;
         let comma = if last_element {
@@ -3181,7 +3138,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatchMapping<'r, 'a> {
         let (whitespace_before_rest, rest, trailing_comma) =
             if let Some(star_tok) = self.star_tok.as_mut() {
                 (
-                    parse_simple_whitespace(config, &mut star_tok.whitespace_after.borrow_mut())?,
+                    parse_simple_whitespace(config, &mut config.state(star_tok.whitespace_after))?,
                     self.rest.inflate(config)?,
                     self.trailing_comma
                         .map(|c| c.inflate_before(config))
@@ -3240,11 +3197,11 @@ impl<'r, 'a> DeflatedMatchMappingElement<'r, 'a> {
         let key = self.key.inflate(config)?;
         let whitespace_before_colon = parse_parenthesizable_whitespace(
             config,
-            &mut self.colon_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.colon_tok.whitespace_before),
         )?;
         let whitespace_after_colon = parse_parenthesizable_whitespace(
             config,
-            &mut self.colon_tok.whitespace_after.borrow_mut(),
+            &mut config.state(self.colon_tok.whitespace_after),
         )?;
         let pattern = self.pattern.inflate(config)?;
         let comma = if last_element {
@@ -3316,11 +3273,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatchClass<'r, 'a> {
         let cls = self.cls.inflate(config)?;
         let whitespace_after_cls = parse_parenthesizable_whitespace(
             config,
-            &mut self.lpar_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.lpar_tok.whitespace_before),
         )?;
         let whitespace_before_patterns = parse_parenthesizable_whitespace(
             config,
-            &mut self.lpar_tok.whitespace_after.borrow_mut(),
+            &mut config.state(self.lpar_tok.whitespace_after),
         )?;
 
         let patlen = self.patterns.len();
@@ -3340,7 +3297,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatchClass<'r, 'a> {
 
         let whitespace_after_kwds = parse_parenthesizable_whitespace(
             config,
-            &mut self.rpar_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.rpar_tok.whitespace_before),
         )?;
 
         let rpar = self.rpar.inflate(config)?;
@@ -3391,11 +3348,11 @@ impl<'r, 'a> DeflatedMatchKeywordElement<'r, 'a> {
         let key = self.key.inflate(config)?;
         let whitespace_before_equal = parse_parenthesizable_whitespace(
             config,
-            &mut self.equal_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.equal_tok.whitespace_before),
         )?;
         let whitespace_after_equal = parse_parenthesizable_whitespace(
             config,
-            &mut self.equal_tok.whitespace_after.borrow_mut(),
+            &mut config.state(self.equal_tok.whitespace_after),
         )?;
         let pattern = self.pattern.inflate(config)?;
         let comma = if last_element {
@@ -3463,11 +3420,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedMatchAs<'r, 'a> {
             (
                 Some(parse_parenthesizable_whitespace(
                     config,
-                    &mut as_tok.whitespace_before.borrow_mut(),
+                    &mut config.state(as_tok.whitespace_before),
                 )?),
                 Some(parse_parenthesizable_whitespace(
                     config,
-                    &mut as_tok.whitespace_after.borrow_mut(),
+                    &mut config.state(as_tok.whitespace_after),
                 )?),
             )
         } else {
@@ -3591,7 +3548,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedTypeVarTuple<'r, 'a> {
     type Inflated = TypeVarTuple<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_star =
-            parse_simple_whitespace(config, &mut self.star_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.star_tok.whitespace_after))?;
         let name = self.name.inflate(config)?;
         Ok(Self::Inflated {
             name,
@@ -3621,7 +3578,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedParamSpec<'r, 'a> {
     type Inflated = ParamSpec<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_star =
-            parse_simple_whitespace(config, &mut self.star_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.star_tok.whitespace_after))?;
         let name = self.name.inflate(config)?;
         Ok(Self::Inflated {
             name,
@@ -3663,7 +3620,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedTypeParam<'r, 'a> {
     type Inflated = TypeParam<'a>;
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_star = if let Some(star_tok) = self.star_tok.as_mut() {
-            parse_simple_whitespace(config, &mut star_tok.whitespace_after.borrow_mut())?
+            parse_simple_whitespace(config, &mut config.state(star_tok.whitespace_after))?
         } else {
             Default::default()
         };
@@ -3769,24 +3726,24 @@ impl<'r, 'a> Inflate<'a> for DeflatedTypeAlias<'r, 'a> {
     type Inflated = TypeAlias<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_type =
-            parse_simple_whitespace(config, &mut self.type_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.type_tok.whitespace_after))?;
         let name = self.name.inflate(config)?;
         let whitespace_after_name = Some(if let Some(tok) = self.lbracket_tok {
-            parse_simple_whitespace(config, &mut tok.whitespace_before.borrow_mut())
+            parse_simple_whitespace(config, &mut config.state(tok.whitespace_before))
         } else {
-            parse_simple_whitespace(config, &mut self.equals_tok.whitespace_before.borrow_mut())
+            parse_simple_whitespace(config, &mut config.state(self.equals_tok.whitespace_before))
         }?);
         let type_parameters = self.type_parameters.inflate(config)?;
         let whitespace_after_type_parameters = if type_parameters.is_some() {
             Some(parse_simple_whitespace(
                 config,
-                &mut self.equals_tok.whitespace_before.borrow_mut(),
+                &mut config.state(self.equals_tok.whitespace_before),
             )?)
         } else {
             None
         };
         let whitespace_after_equals =
-            parse_simple_whitespace(config, &mut self.equals_tok.whitespace_after.borrow_mut())?;
+            parse_simple_whitespace(config, &mut config.state(self.equals_tok.whitespace_after))?;
         let value = self.value.inflate(config)?;
         let semicolon = self.semicolon.inflate(config)?;
         Ok(Self::Inflated {
