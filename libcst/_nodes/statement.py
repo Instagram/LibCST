@@ -29,14 +29,13 @@ from libcst._nodes.expression import (
     LeftCurlyBrace,
     LeftParen,
     LeftSquareBracket,
-    List,
     Name,
     Parameters,
     RightCurlyBrace,
     RightParen,
     RightSquareBracket,
     SimpleString,
-    Tuple,
+    StarredElement,
 )
 from libcst._nodes.internal import (
     CodegenState,
@@ -738,12 +737,13 @@ class IndentedBlock(BaseSuite):
 @dataclass(frozen=True)
 class AsName(CSTNode):
     """
-    An ``as name`` clause inside an :class:`ExceptHandler`, :class:`ImportAlias` or
-    :class:`WithItem` node.
+    An ``as`` clause inside an :class:`ExceptHandler`, :class:`ExceptStarHandler`,
+    :class:`ImportAlias`, or :class:`WithItem` node.
     """
 
-    #: Identifier that the parent node will be aliased to.
-    name: Union[Name, Tuple, List]
+    #: Assignment target for a :class:`WithItem`. Imports and exception handlers
+    #: require a :class:`Name`.
+    name: Union[BaseAssignTargetExpression, StarredElement]
 
     #: Whitespace between the parent node and the ``as`` keyword.
     whitespace_before_as: BaseParenthesizableWhitespace = SimpleWhitespace.field(" ")
@@ -2252,14 +2252,13 @@ class ClassDef(BaseCompoundStatement):
 @dataclass(frozen=True)
 class WithItem(CSTNode):
     """
-    A single context manager in a :class:`With` block, with an optional variable name.
+    A single context manager in a :class:`With` block, with an optional assignment target.
     """
 
     #: Expression that evaluates to a context manager.
     item: BaseExpression
 
-    #: Variable to assign the context manager to, if it is needed in the
-    #: :class:`With` body.
+    #: Target that receives the value returned when entering the context manager.
     asname: Optional[AsName] = None
 
     #: This is forbidden for the last :class:`WithItem` in a :class:`With`, but all

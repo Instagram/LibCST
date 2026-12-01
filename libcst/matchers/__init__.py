@@ -399,22 +399,21 @@ class Arg(BaseMatcherNode):
     ] = DoNotCare()
 
 
-NameOrTupleOrListMatchType = Union[
-    "Name",
-    "Tuple",
-    "List",
+BaseAssignTargetExpressionOrStarredElementMatchType = Union[
+    "BaseAssignTargetExpression",
+    "StarredElement",
     MetadataMatchType,
-    MatchIfTrue[Union[cst.Name, cst.Tuple, cst.List]],
+    MatchIfTrue[Union[cst.BaseAssignTargetExpression, cst.StarredElement]],
 ]
 
 
 @dataclass(frozen=True, eq=False, unsafe_hash=False)
 class AsName(BaseMatcherNode):
     name: Union[
-        NameOrTupleOrListMatchType,
+        BaseAssignTargetExpressionOrStarredElementMatchType,
         DoNotCareSentinel,
-        OneOf[NameOrTupleOrListMatchType],
-        AllOf[NameOrTupleOrListMatchType],
+        OneOf[BaseAssignTargetExpressionOrStarredElementMatchType],
+        AllOf[BaseAssignTargetExpressionOrStarredElementMatchType],
     ] = DoNotCare()
     whitespace_before_as: Union[
         BaseParenthesizableWhitespaceMatchType,
