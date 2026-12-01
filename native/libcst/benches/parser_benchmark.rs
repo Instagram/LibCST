@@ -5,19 +5,17 @@
 
 use std::{
     path::{Component, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use criterion::{
-    black_box, criterion_group, criterion_main, measurement::Measurement, BatchSize, BenchmarkId,
-    Criterion, Throughput,
+    black_box, criterion_group, criterion_main, measurement::Measurement, BenchmarkId, Criterion,
+    Throughput,
 };
 use itertools::Itertools;
 use rayon::prelude::*;
 
-use libcst_native::{
-    parse_module, parse_tokens_without_whitespace, tokenize, Codegen, Config, Inflate,
-};
+use libcst_native::{parse_module, tokenize, with_deflated_module, Codegen, Inflate};
 
 #[cfg(not(windows))]
 const NEWLINE: &str = "\n";
@@ -54,20 +52,21 @@ fn load_all_fixtures() -> String {
 
 pub fn inflate_benchmarks<T: Measurement>(c: &mut Criterion<T>) {
     let fixture = load_all_fixtures();
-    let tokens = tokenize(fixture.as_str()).expect("tokenize failed");
-    let tokvec = tokens.clone().into();
     let mut group = c.benchmark_group("inflate");
     group.bench_function("all", |b| {
-        b.iter_batched(
-            || {
-                let conf = Config::new(fixture.as_str(), &tokens);
-                let m = parse_tokens_without_whitespace(&tokvec, fixture.as_str(), None)
-                    .expect("parse failed");
-                (conf, m)
-            },
-            |(conf, m)| black_box(m.inflate(&conf)),
-            BatchSize::SmallInput,
-        )
+        // Only the inflation itself is measured, not building the deflated CST first.
+        b.iter_custom(|iters| {
+            let mut total = Duration::ZERO;
+            for _ in 0..iters {
+                total += with_deflated_module(fixture.as_str(), None, |m, config| {
+                    let start = Instant::now();
+                    black_box(m.inflate(config));
+                    start.elapsed()
+                })
+                .expect("parse failed");
+            }
+            total
+        })
     });
     group.finish();
 }
@@ -77,17 +76,7 @@ pub fn parser_benchmarks<T: Measurement>(c: &mut Criterion<T>) {
     let mut group = c.benchmark_group("parse");
     group.measurement_time(Duration::from_secs(15));
     group.bench_function("all", |b| {
-        b.iter_batched(
-            || tokenize(fixture.as_str()).expect("tokenize failed").into(),
-            |tokens| {
-                black_box(drop(parse_tokens_without_whitespace(
-                    &tokens,
-                    fixture.as_str(),
-                    None,
-                )))
-            },
-            BatchSize::SmallInput,
-        )
+        b.iter(|| black_box(with_deflated_module(fixture.as_str(), None, |m, _| drop(m))))
     });
     group.finish();
 }

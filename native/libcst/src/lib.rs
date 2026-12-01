@@ -3,128 +3,136 @@
 // This source code is licensed under the MIT license found in the
 // LICENSE file in the root directory of this source tree.
 
-use std::cmp::{max, min};
+use std::cmp::min;
+
+use ruff_python_ast::ModModule;
+use ruff_python_parser::Parsed;
+use ruff_source_file::LineIndex;
 
 pub mod tokenizer;
 
 pub use tokenizer::whitespace_parser::Config;
-use tokenizer::{whitespace_parser, TokConfig, Token, TokenIterator};
+use tokenizer::Token;
 
 mod nodes;
 use nodes::deflated::Module as DeflatedModule;
 pub use nodes::*;
 
 mod parser;
-use parser::{ParserError, Result, TokVec};
+use parser::BuildError;
+use parser::ParserError;
+use parser::Result;
+use parser::TokVec;
 
 #[cfg(feature = "py")]
 pub mod py;
 
-pub fn tokenize(text: &str) -> Result<Vec<Token>> {
-    let iter = TokenIterator::new(
-        text,
-        &TokConfig {
-            async_hacks: false,
-            split_ftstring: true,
-        },
-    );
-
-    iter.collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(|err| ParserError::TokenizerError(err, text))
+/// Tokenizes `text` with Ruff's lexer. The tokens' whitespace states live in the returned
+/// `Config`.
+pub fn tokenize(text: &str) -> Result<(Vec<Token>, Config)> {
+    tokenizer::tokenize(text).map_err(|err| ParserError::TokenizerError(err, text))
 }
 
-pub fn parse_module<'a>(
+pub fn parse_module<'a>(module_text: &'a str, encoding: Option<&str>) -> Result<'a, Module<'a>> {
+    Ok(with_deflated_module(
+        module_text,
+        encoding,
+        |m, config| m.inflate(config),
+    )??)
+}
+
+/// Parses `module_text` with Ruff and builds its CST without whitespace, then calls `f` with it
+/// and the `Config` that inflates it. `parse_module` is the usual entry point; this one lets
+/// benchmarks time the two steps separately.
+#[doc(hidden)]
+pub fn with_deflated_module<'a, R>(
     mut module_text: &'a str,
     encoding: Option<&str>,
-) -> Result<'a, Module<'a>> {
+    f: impl for<'r> FnOnce(DeflatedModule<'r, 'a>, &Config<'a>) -> R,
+) -> Result<'a, R> {
     // Strip UTF-8 BOM
     if let Some(stripped) = module_text.strip_prefix('\u{feff}') {
         module_text = stripped;
     }
-    let tokens = tokenize(module_text)?;
-    let conf = whitespace_parser::Config::new(module_text, &tokens);
-    let tokvec = tokens.into();
-    let m = parse_tokens_without_whitespace(&tokvec, module_text, encoding)?;
-    Ok(m.inflate(&conf)?)
-}
-
-pub fn parse_tokens_without_whitespace<'r, 'a>(
-    tokens: &'r TokVec<'a>,
-    module_text: &'a str,
-    encoding: Option<&str>,
-) -> Result<'a, DeflatedModule<'r, 'a>> {
-    let m = parser::python::file(tokens, module_text, encoding)
-        .map_err(|err| ParserError::ParserError(err, module_text))?;
-    Ok(m)
+    let parsed = parse_with_ruff(module_text)?;
+    let (tokvec, config) = tokens_of(module_text, &parsed)?;
+    let module = parser::build_module(&tokvec, parsed.syntax(), encoding)
+        .map_err(|err| unsupported_syntax(err, &config))?;
+    // The CST refers to tokens, not to Ruff's AST, so free the AST before inflating.
+    drop(parsed);
+    Ok(f(module, &config))
 }
 
 pub fn parse_statement(text: &str) -> Result<Statement> {
-    let tokens = tokenize(text)?;
-    let conf = whitespace_parser::Config::new(text, &tokens);
-    let tokvec = tokens.into();
-    let stm = parser::python::statement_input(&tokvec, text)
-        .map_err(|err| ParserError::ParserError(err, text))?;
-    Ok(stm.inflate(&conf)?)
+    let parsed = parse_with_ruff(text)?;
+    let (tokvec, config) = tokens_of(text, &parsed)?;
+    let statement = parser::build_statement(&tokvec, parsed.syntax())
+        .map_err(|err| unsupported_syntax(err, &config))?;
+    drop(parsed);
+    Ok(statement.inflate(&config)?)
 }
 
 pub fn parse_expression(text: &str) -> Result<Expression> {
-    let tokens = tokenize(text)?;
-    let conf = whitespace_parser::Config::new(text, &tokens);
-    let tokvec = tokens.into();
-    let expr = parser::python::expression_input(&tokvec, text)
-        .map_err(|err| ParserError::ParserError(err, text))?;
-    Ok(expr.inflate(&conf)?)
+    let parsed = parse_with_ruff(text)?;
+    let (tokvec, config) = tokens_of(text, &parsed)?;
+    let expression = parser::build_expression(&tokvec, parsed.syntax())
+        .map_err(|err| unsupported_syntax(err, &config))?;
+    drop(parsed);
+    Ok(expression.inflate(&config)?)
 }
 
-// n starts from 1
-fn bol_offset(source: &str, n: i32) -> usize {
-    if n <= 1 {
-        return 0;
+fn parse_with_ruff(text: &str) -> Result<'_, Parsed<ModModule>> {
+    ruff_python_parser::parse_module(text).map_err(|err| ParserError::ParserError(err, text))
+}
+
+fn tokens_of<'a>(
+    text: &'a str,
+    parsed: &Parsed<ModModule>,
+) -> Result<'a, (TokVec<'a>, Config<'a>)> {
+    let (tokens, config) = tokenizer::tokenize_parsed(text, parsed.tokens())
+        .map_err(|err| ParserError::TokenizerError(err, text))?;
+    Ok((tokens.into(), config))
+}
+
+fn unsupported_syntax<'a>(err: BuildError, config: &Config<'a>) -> ParserError<'a> {
+    ParserError::UnsupportedSyntax {
+        kind: err.kind,
+        line: config.line_column(err.offset).line.get(),
+        text: config.input,
     }
-    source
-        .match_indices('\n')
-        .nth((n - 2) as usize)
-        .map(|(index, _)| index + 1)
-        .unwrap_or_else(|| source.len())
 }
 
 pub fn prettify_error(err: ParserError, label: &str) -> std::string::String {
     match err {
         ParserError::ParserError(e, module_text) => {
-            use annotate_snippets::{Level, Renderer, Snippet};
-
-            let loc = e.location;
+            use annotate_snippets::AnnotationKind;
+            use annotate_snippets::Level;
+            use annotate_snippets::Renderer;
+            use annotate_snippets::Snippet;
+            let lines = LineIndex::from_source_text(module_text);
             let context = 1;
-            let line_start = max(
-                1,
-                loc.start_pos
-                    .line
-                    .checked_sub(context as usize)
-                    .unwrap_or(1),
-            );
-            let start_offset = bol_offset(module_text, loc.start_pos.line as i32 - context);
-            let end_offset = bol_offset(module_text, loc.end_pos.line as i32 + context + 1);
-            let source = &module_text[start_offset..end_offset];
-            let start = loc.start_pos.offset - start_offset;
-            let end = loc.end_pos.offset - start_offset;
+            let first_line = lines.line_index(e.location.start()).saturating_sub(context);
+            let last_line = lines.line_index(e.location.end()).saturating_add(context);
+            let snippet_start = lines.line_start(first_line, module_text).to_usize();
+            let snippet_end = lines.line_end(last_line, module_text).to_usize();
+            let source = &module_text[snippet_start..snippet_end];
+            let (start_offset, end_offset) =
+                (e.location.start().to_usize(), e.location.end().to_usize());
+            let start = start_offset - snippet_start;
+            let end = end_offset - snippet_start;
             let end = if start == end {
-                min(end + 1, end_offset - start_offset + 1)
+                min(end + 1, snippet_end - snippet_start + 1)
             } else {
                 end
             };
-            Renderer::styled()
-                .render(
-                    Level::Error.title(label).snippet(
-                        Snippet::source(source)
-                            .line_start(line_start)
-                            .fold(false)
-                            .annotations(vec![Level::Error.span(start..end).label(&format!(
-                                "expected {} {} -> {}",
-                                e.expected, loc.start_pos, loc.end_pos
-                            ))]),
-                    ),
-                )
-                .to_string()
+            let label_text = e.error.to_string();
+            let report = &[Level::ERROR.primary_title(label).element(
+                Snippet::source(source)
+                    .line_start(first_line.get())
+                    .fold(false)
+                    .annotation(AnnotationKind::Primary.span(start..end).label(&label_text)),
+            )];
+            Renderer::styled().render(report).to_string()
         }
         e => format!("Parse error for {}: {}", label, e),
     }
@@ -133,14 +141,12 @@ pub fn prettify_error(err: ParserError, label: &str) -> std::string::String {
 #[cfg(test)]
 mod test {
     use super::*;
-    use tokenizer::TokError;
 
     #[test]
     fn test_simple() {
-        let n = parse_module("1_", None);
-        assert_eq!(
-            n.err().unwrap(),
-            ParserError::TokenizerError(TokError::BadDecimal, "1_")
+        assert!(
+            parse_module("1_", None).is_err(),
+            "a trailing underscore is not a valid decimal literal"
         );
     }
 
@@ -171,26 +177,24 @@ mod test {
     }
 
     #[test]
-    fn bol_offset_first_line() {
-        assert_eq!(0, bol_offset("hello", 1));
-        assert_eq!(0, bol_offset("hello", 0));
-        assert_eq!(0, bol_offset("hello\nhello", 1));
-        assert_eq!(0, bol_offset("hello\nhello", 0));
+    fn prettify_error_renders_ruff_errors() {
+        // Errors on the first line, at the end of the file, after a multi-byte character and on
+        // a later line.
+        for src in [
+            "x = )\n",
+            "x = (",
+            "\u{e9} = 1 +\n",
+            "x = 1\ndef f(:\n    pass\n",
+        ] {
+            let err = parse_module(src, None).expect_err("should not parse");
+            let rendered = prettify_error(err, "label");
+            assert!(
+                rendered.contains("label"),
+                "{src:?} rendered as {rendered:?}"
+            );
+        }
     }
 
-    #[test]
-    fn bol_offset_second_line() {
-        assert_eq!(5, bol_offset("hello", 2));
-        assert_eq!(6, bol_offset("hello\nhello", 2));
-        assert_eq!(6, bol_offset("hello\nhello\nhello", 2));
-    }
-
-    #[test]
-    fn bol_offset_last_line() {
-        assert_eq!(5, bol_offset("hello", 3));
-        assert_eq!(11, bol_offset("hello\nhello", 3));
-        assert_eq!(12, bol_offset("hello\nhello\nhello", 3));
-    }
     // ----- Python 3.15 syntax (PEP 810, PEP 798, unary + in match) -----
 
     #[test]

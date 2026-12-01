@@ -49,14 +49,20 @@ fn impl_struct(ast: &DeriveInput, deflated: bool) -> TokenStream {
     };
 
     let (treyt, leftparen, rightparen) = idents(deflated);
-    let gen = quote! {
-        impl#generics #treyt#generics for #ident #generics {
+    // Only codegen reads the parentheses, so deflated nodes do not need accessors.
+    let accessors = (!deflated).then(|| {
+        quote! {
             fn lpar(&self) -> &Vec<#leftparen#generics> {
                 &self.lpar
             }
             fn rpar(&self) -> &Vec<#rightparen#generics> {
                 &self.rpar
             }
+        }
+    });
+    let gen = quote! {
+        impl#generics #treyt#generics for #ident #generics {
+            #accessors
             fn with_parens(self, left: #leftparen#generics, right: #rightparen#generics) -> Self {
                 let mut lpar = self.lpar;
                 let mut rpar = self.rpar;
@@ -107,8 +113,8 @@ fn impl_enum(ast: &DeriveInput, e: &DataEnum, deflated: bool) -> TokenStream {
         ast.generics.clone()
     };
     let (treyt, leftparen, rightparen) = idents(deflated);
-    let gen = quote! {
-        impl#generics #treyt#generics for #ident #generics {
+    let accessors = (!deflated).then(|| {
+        quote! {
             fn lpar(&self) -> &Vec<#leftparen#generics> {
                 match self {
                     #(Self::#varnames(x) => x.lpar(),)*
@@ -119,6 +125,11 @@ fn impl_enum(ast: &DeriveInput, e: &DataEnum, deflated: bool) -> TokenStream {
                     #(Self::#varnames(x) => x.rpar(),)*
                 }
             }
+        }
+    });
+    let gen = quote! {
+        impl#generics #treyt#generics for #ident #generics {
+            #accessors
             fn with_parens(self, left: #leftparen#generics, right: #rightparen#generics) -> Self {
                 match self {
                     #(Self::#varnames(x) => Self::#varnames(x.with_parens(left, right)),)*

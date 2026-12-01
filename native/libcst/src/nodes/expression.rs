@@ -162,7 +162,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedParamSlash<'r, 'a> {
     type Inflated = ParamSlash<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after =
-            parse_parenthesizable_whitespace(config, &mut self.tok.whitespace_after.borrow_mut())?;
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         let comma = self.comma.inflate(config)?;
         Ok(Self::Inflated {
             comma,
@@ -245,7 +245,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedParam<'r, 'a> {
         let default = self.default.inflate(config)?;
         let comma = self.comma.inflate(config)?;
         let whitespace_after_star = if let Some(star_tok) = self.star_tok.as_mut() {
-            parse_parenthesizable_whitespace(config, &mut star_tok.whitespace_after.borrow_mut())?
+            parse_parenthesizable_whitespace(config, &mut config.state(star_tok.whitespace_after))?
         } else {
             Default::default()
         };
@@ -335,7 +335,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedArg<'r, 'a> {
     type Inflated = Arg<'a>;
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after_star = if let Some(star_tok) = self.star_tok.as_mut() {
-            parse_parenthesizable_whitespace(config, &mut star_tok.whitespace_after.borrow_mut())?
+            parse_parenthesizable_whitespace(config, &mut config.state(star_tok.whitespace_after))?
         } else {
             Default::default()
         };
@@ -411,7 +411,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedLeftParen<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_after = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.lpar_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.lpar_tok.whitespace_after),
         )?;
         Ok(Self::Inflated { whitespace_after })
     }
@@ -438,7 +438,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedRightParen<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.rpar_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.rpar_tok.whitespace_before),
         )?;
         Ok(Self::Inflated { whitespace_before })
     }
@@ -751,11 +751,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCall<'r, 'a> {
         let func = self.func.inflate(config)?;
         let whitespace_after_func = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.lpar_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.lpar_tok.whitespace_before),
         )?;
         let whitespace_before_args = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.lpar_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.lpar_tok.whitespace_after),
         )?;
         let mut args = self.args.inflate(config)?;
 
@@ -763,7 +763,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedCall<'r, 'a> {
             if arg.comma.is_none() {
                 arg.whitespace_after_arg = parse_parenthesizable_whitespace(
                     config,
-                    &mut (*self.rpar_tok).whitespace_before.borrow_mut(),
+                    &mut config.state(self.rpar_tok.whitespace_before),
                 )?;
             }
         }
@@ -889,7 +889,7 @@ impl<'r, 'a> DeflatedStarredElement<'r, 'a> {
         let lpar = self.lpar.inflate(config)?;
         let whitespace_before_value = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.star_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.star_tok.whitespace_after),
         )?;
         let value = self.value.inflate(config)?;
         let rpar = self.rpar.inflate(config)?;
@@ -1133,10 +1133,8 @@ impl<'a> Codegen<'a> for LeftSquareBracket<'a> {
 impl<'r, 'a> Inflate<'a> for DeflatedLeftSquareBracket<'r, 'a> {
     type Inflated = LeftSquareBracket<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
-        let whitespace_after = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         Ok(Self::Inflated { whitespace_after })
     }
 }
@@ -1160,7 +1158,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedRightSquareBracket<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?;
         Ok(Self::Inflated { whitespace_before })
     }
@@ -1230,11 +1228,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedDictComp<'r, 'a> {
         let key = self.key.inflate(config)?;
         let whitespace_before_colon = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.colon_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.colon_tok.whitespace_before),
         )?;
         let whitespace_after_colon = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.colon_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.colon_tok.whitespace_after),
         )?;
         let value = self.value.inflate(config)?;
         let for_in = self.for_in.inflate(config)?;
@@ -1289,7 +1287,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedStarredDictComp<'r, 'a> {
         let lbrace = self.lbrace.inflate(config)?;
         let whitespace_before_value = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.doublestar_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.doublestar_tok.whitespace_after),
         )?;
         let value = self.value.inflate(config)?;
         let for_in = self.for_in.inflate(config)?;
@@ -1321,26 +1319,17 @@ impl<'a> Codegen<'a> for StarredDictComp<'a> {
 }
 
 #[cst_node]
+#[derive(Default)]
 pub struct LeftCurlyBrace<'a> {
     pub whitespace_after: ParenthesizableWhitespace<'a>,
     pub(crate) tok: TokenRef<'a>,
 }
 
-impl<'a> Default for LeftCurlyBrace<'a> {
-    fn default() -> Self {
-        Self {
-            whitespace_after: Default::default(),
-        }
-    }
-}
-
 impl<'r, 'a> Inflate<'a> for DeflatedLeftCurlyBrace<'r, 'a> {
     type Inflated = LeftCurlyBrace<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
-        let whitespace_after = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         Ok(Self::Inflated { whitespace_after })
     }
 }
@@ -1353,17 +1342,10 @@ impl<'a> Codegen<'a> for LeftCurlyBrace<'a> {
 }
 
 #[cst_node]
+#[derive(Default)]
 pub struct RightCurlyBrace<'a> {
     pub whitespace_before: ParenthesizableWhitespace<'a>,
     pub(crate) tok: TokenRef<'a>,
-}
-
-impl<'a> Default for RightCurlyBrace<'a> {
-    fn default() -> Self {
-        Self {
-            whitespace_before: Default::default(),
-        }
-    }
 }
 
 impl<'r, 'a> Inflate<'a> for DeflatedRightCurlyBrace<'r, 'a> {
@@ -1371,7 +1353,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedRightCurlyBrace<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?;
         Ok(Self::Inflated { whitespace_before })
     }
@@ -1428,7 +1410,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompFor<'r, 'a> {
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let mut whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.for_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.for_tok.whitespace_before),
         )?;
         let asynchronous = if let Some(asy_tok) = self.async_tok.as_mut() {
             // If there is an async keyword, the start of the CompFor expression is
@@ -1436,7 +1418,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompFor<'r, 'a> {
             // Asynchronous will own the whitespace before the for token.
             let mut asy_whitespace_after = parse_parenthesizable_whitespace(
                 config,
-                &mut asy_tok.whitespace_before.borrow_mut(),
+                &mut config.state(asy_tok.whitespace_before),
             )?;
             swap(&mut asy_whitespace_after, &mut whitespace_before);
             Some(Asynchronous {
@@ -1447,16 +1429,16 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompFor<'r, 'a> {
         };
         let whitespace_after_for = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.for_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.for_tok.whitespace_after),
         )?;
         let target = self.target.inflate(config)?;
         let whitespace_before_in = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.in_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.in_tok.whitespace_before),
         )?;
         let whitespace_after_in = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.in_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.in_tok.whitespace_after),
         )?;
         let iter = self.iter.inflate(config)?;
         let ifs = self.ifs.inflate(config)?;
@@ -1516,11 +1498,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedCompIf<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.if_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.if_tok.whitespace_before),
         )?;
         let whitespace_before_test = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.if_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.if_tok.whitespace_after),
         )?;
         let test = self.test.inflate(config)?;
         Ok(Self::Inflated {
@@ -1712,11 +1694,11 @@ impl<'r, 'a> DeflatedDictElement<'r, 'a> {
             } => {
                 let whitespace_before_colon = parse_parenthesizable_whitespace(
                     config,
-                    &mut colon_tok.whitespace_before.borrow_mut(),
+                    &mut config.state(colon_tok.whitespace_before),
                 )?;
                 let whitespace_after_colon = parse_parenthesizable_whitespace(
                     config,
-                    &mut colon_tok.whitespace_after.borrow_mut(),
+                    &mut config.state(colon_tok.whitespace_after),
                 )?;
                 DictElement::Simple {
                     key: key.inflate(config)?,
@@ -1808,7 +1790,7 @@ impl<'r, 'a> DeflatedStarredDictElement<'r, 'a> {
     ) -> Result<StarredDictElement<'a>> {
         let whitespace_before_value = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.star_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.star_tok.whitespace_after),
         )?;
         let value = self.value.inflate(config)?;
         let comma = if last_element {
@@ -1858,7 +1840,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedIndex<'r, 'a> {
                 Some(star_tok.string),
                 Some(parse_parenthesizable_whitespace(
                     config,
-                    &mut star_tok.whitespace_after.borrow_mut(),
+                    &mut config.state(star_tok.whitespace_after),
                 )?),
             )
         } else {
@@ -1974,7 +1956,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedSubscript<'r, 'a> {
         let value = self.value.inflate(config)?;
         let whitespace_after_value = parse_parenthesizable_whitespace(
             config,
-            &mut self.lbracket.tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.lbracket.tok.whitespace_before),
         )?;
         let lbracket = self.lbracket.inflate(config)?;
         let slice = self.slice.inflate(config)?;
@@ -2033,20 +2015,20 @@ impl<'r, 'a> Inflate<'a> for DeflatedIfExp<'r, 'a> {
         let body = self.body.inflate(config)?;
         let whitespace_before_if = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.if_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.if_tok.whitespace_before),
         )?;
         let whitespace_after_if = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.if_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.if_tok.whitespace_after),
         )?;
         let test = self.test.inflate(config)?;
         let whitespace_before_else = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.else_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.else_tok.whitespace_before),
         )?;
         let whitespace_after_else = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.else_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.else_tok.whitespace_after),
         )?;
         let orelse = self.orelse.inflate(config)?;
         let rpar = self.rpar.inflate(config)?;
@@ -2099,13 +2081,13 @@ impl<'r, 'a> Inflate<'a> for DeflatedLambda<'r, 'a> {
         let whitespace_after_lambda = if !self.params.is_empty() {
             Some(parse_parenthesizable_whitespace(
                 config,
-                &mut (*self.lambda_tok).whitespace_after.borrow_mut(),
+                &mut config.state(self.lambda_tok.whitespace_after),
             )?)
         } else {
             Default::default()
         };
         let mut params = self.params.inflate(config)?;
-        adjust_parameters_trailing_whitespace(config, &mut params, &self.colon.tok)?;
+        adjust_parameters_trailing_whitespace(config, &mut params, self.colon.tok)?;
         let colon = self.colon.inflate(config)?;
         let body = self.body.inflate(config)?;
         let rpar = self.rpar.inflate(config)?;
@@ -2164,12 +2146,10 @@ impl<'r, 'a> Inflate<'a> for DeflatedFrom<'r, 'a> {
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before_from = Some(parse_parenthesizable_whitespace(
             config,
-            &mut (*self.tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.tok.whitespace_before),
         )?);
-        let whitespace_after_from = parse_parenthesizable_whitespace(
-            config,
-            &mut (*self.tok).whitespace_after.borrow_mut(),
-        )?;
+        let whitespace_after_from =
+            parse_parenthesizable_whitespace(config, &mut config.state(self.tok.whitespace_after))?;
         let item = self.item.inflate(config)?;
         Ok(Self::Inflated {
             item,
@@ -2225,7 +2205,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedYield<'r, 'a> {
         let whitespace_after_yield = if self.value.is_some() {
             Some(parse_parenthesizable_whitespace(
                 config,
-                &mut (*self.yield_tok).whitespace_after.borrow_mut(),
+                &mut config.state(self.yield_tok.whitespace_after),
             )?)
         } else {
             Default::default()
@@ -2274,7 +2254,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedAwait<'r, 'a> {
         let lpar = self.lpar.inflate(config)?;
         let whitespace_after_await = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.await_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.await_tok.whitespace_after),
         )?;
         let expression = self.expression.inflate(config)?;
         let rpar = self.rpar.inflate(config)?;
@@ -2336,7 +2316,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedConcatenatedString<'r, 'a> {
         let left = self.left.inflate(config)?;
         let whitespace_between = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.right_tok).whitespace_before.borrow_mut(),
+            &mut config.state(self.right_tok.whitespace_before),
         )?;
         let right = self.right.inflate(config)?;
         let rpar = self.rpar.inflate(config)?;
@@ -2435,7 +2415,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedTemplatedStringExpression<'r, 'a> {
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before_expression = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.lbrace_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.lbrace_tok.whitespace_after),
         )?;
         let expression = self.expression.inflate(config)?;
         let equal = self.equal.inflate(config)?;
@@ -2443,7 +2423,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedTemplatedStringExpression<'r, 'a> {
         {
             parse_parenthesizable_whitespace(
                 config,
-                &mut after_expr_tok.whitespace_before.borrow_mut(),
+                &mut config.state(after_expr_tok.whitespace_before),
             )?
         } else {
             Default::default()
@@ -2570,7 +2550,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedFormattedStringExpression<'r, 'a> {
     fn inflate(mut self, config: &Config<'a>) -> Result<Self::Inflated> {
         let whitespace_before_expression = parse_parenthesizable_whitespace(
             config,
-            &mut (*self.lbrace_tok).whitespace_after.borrow_mut(),
+            &mut config.state(self.lbrace_tok.whitespace_after),
         )?;
         let expression = self.expression.inflate(config)?;
         let equal = self.equal.inflate(config)?;
@@ -2578,7 +2558,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedFormattedStringExpression<'r, 'a> {
         {
             parse_parenthesizable_whitespace(
                 config,
-                &mut after_expr_tok.whitespace_before.borrow_mut(),
+                &mut config.state(after_expr_tok.whitespace_before),
             )?
         } else {
             Default::default()
@@ -2693,11 +2673,11 @@ impl<'r, 'a> Inflate<'a> for DeflatedNamedExpr<'r, 'a> {
         let target = self.target.inflate(config)?;
         let whitespace_before_walrus = parse_parenthesizable_whitespace(
             config,
-            &mut self.walrus_tok.whitespace_before.borrow_mut(),
+            &mut config.state(self.walrus_tok.whitespace_before),
         )?;
         let whitespace_after_walrus = parse_parenthesizable_whitespace(
             config,
-            &mut self.walrus_tok.whitespace_after.borrow_mut(),
+            &mut config.state(self.walrus_tok.whitespace_after),
         )?;
         let value = self.value.inflate(config)?;
         let rpar = self.rpar.inflate(config)?;
