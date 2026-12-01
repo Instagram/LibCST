@@ -8,7 +8,7 @@ name = "libcst"
 version = "1.9.0"
 authors = ["LibCST Developers"]
 edition = "2018"
-rust-version = "1.83"
+rust-version = "1.97"
 description = "A Python parser and Concrete Syntax Tree library."
 license = "MIT AND (MIT AND PSF-2.0)"
 repository = "https://github.com/Instagram/LibCST"
@@ -32,16 +32,18 @@ path = "src/bin.rs"
 # `-Zextra-link-arg` for this instead.
 default = ["py"]
 py = ["pyo3", "pyo3/extension-module"]
-trace = ["peg/trace"]
 
 [dependencies]
 paste = "1.0.15"
 pyo3 = { version = "0.29", optional = true }
 thiserror = "2.0.12"
-peg = "0.8.5"
-annotate-snippets = "0.11.5"
-regex = "1.11.2"
+annotate-snippets = "0.12"
 memchr = "2.7.4"
+ruff_python_ast = "0.0.21"
+ruff_python_parser = "0.0.21"
+ruff_source_file = "0.0.21"
+ruff_text_size = "0.0.21"
+stacker = "0.1.25"
 libcst_derive = { path = "../libcst_derive", version = "1.9.0" }
 
 [dev-dependencies]
@@ -49,6 +51,8 @@ criterion = { version = "0.6.0", features = ["html_reports"] }
 difference = "2.0.0"
 rayon = "1.11.0"
 itertools = "0.14.0"
+# The last PEG-based release, for the CST parity test.
+libcst_upstream = { package = "libcst", version = "=1.9.0", default-features = false }
 
 [[bench]]
 name = "parser_benchmark"
