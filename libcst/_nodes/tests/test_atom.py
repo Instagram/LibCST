@@ -813,6 +813,20 @@ class AtomTest(CSTNodeTest):
             },
             {
                 "node": cst.ConcatenatedString(
+                    left=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    whitespace_between=cst.SimpleWhitespace(" "),
+                    right=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("b"),),
+                    ),
+                ),
+                "code": 't"a" t"b"',
+                "parser": parse_expression,
+                "expected_position": None,
+            },
+            {
+                "node": cst.ConcatenatedString(
                     cst.SimpleString('"ab"'),
                     cst.ConcatenatedString(
                         cst.SimpleString('"c"'), cst.SimpleString('"d"')
