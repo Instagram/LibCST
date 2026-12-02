@@ -13,7 +13,6 @@ from libcst._flatten_sentinel import FlattenSentinel
 from libcst._nodes.internal import CodegenState
 from libcst._removal_sentinel import RemovalSentinel
 from libcst._type_enforce import is_value_of_type
-from libcst._types import CSTNodeT
 from libcst._visitors import CSTTransformer, CSTVisitor, CSTVisitorT
 
 _CSTNodeSelfT = TypeVar("_CSTNodeSelfT", bound="CSTNode")
@@ -371,14 +370,17 @@ class CSTNode(ABC):
         return deep_equals_impl(self, other)
 
     def deep_replace(
-        self: _CSTNodeSelfT, old_node: "CSTNode", new_node: CSTNodeT
-    ) -> Union[_CSTNodeSelfT, CSTNodeT]:
+        self: _CSTNodeSelfT, old_node: "CSTNode", new_node: "CSTNode"
+    ) -> _CSTNodeSelfT:
         """
         Recursively replaces any instance of ``old_node`` with ``new_node`` by identity.
         Use this to avoid nested ``with_changes`` blocks when you are replacing one of
         a node's deep children with a new node. Note that if you have previously
         modified the tree in a way that ``old_node`` appears more than once as a deep
         child, all instances will be replaced.
+
+        ``new_node`` does not have to be the same concrete type as ``self``.
+        The returned node has the same type as ``self``.
         """
         new_tree = self.visit(_ChildReplacementTransformer(old_node, new_node))
         if isinstance(new_tree, (FlattenSentinel, RemovalSentinel)):
