@@ -81,3 +81,14 @@ class CSTDumpGraphvizTest(UnitTest):
 
         self._assert_node("<>", graphviz_str)
         self._assert_node("< >", graphviz_str)
+
+    def test_escaped_node_values(self) -> None:
+        """Check node values cannot terminate the label they are written into."""
+        # graphviz consumes `\\` as a pair, so a backslash that is not itself
+        # escaped leaves the following quote free to close the label, and the
+        # rest of the value is then read as .dot statements.
+        graphviz_str = dump_graphviz(parse_module('x = "a\\"b"\n'))
+        self._assert_node(r"<\"a\\\"b\">", graphviz_str)
+
+        graphviz_str = dump_graphviz(parse_module('x = "\\"] evil [label=hi] //"\n'))
+        self._assert_node(r"<\"\\\"] evil [label=hi] //\">", graphviz_str)
