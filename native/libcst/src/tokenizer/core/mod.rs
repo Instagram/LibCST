@@ -1025,6 +1025,7 @@ impl<'t> TokState<'t> {
                         // don't actually consume the }, and generate an OP for it instead
                         break 'outer;
                     } else if !self.text_pos.consume("}}") {
+                        self.start_pos = (&self.text_pos).into();
                         return Err(TokError::UnmatchedClosingParen('}'));
                     }
                 }
@@ -1139,6 +1140,11 @@ impl<'a> TokenIterator<'a> {
             absolute_indents: vec![],
             core_state: TokState::new(module_text, config),
         }
+    }
+
+    pub(crate) fn token_start(&self) -> (usize, usize) {
+        let position = &self.core_state.start_pos;
+        (position.line_number(), position.char_column_number())
     }
 }
 

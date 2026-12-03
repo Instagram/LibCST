@@ -167,3 +167,24 @@ class ParseErrorsTest(UnitTest):
             await_validate.side_effect = CSTValidationError("validate is broken")
             with self.assertRaises((SyntaxError, cst.ParserSyntaxError)):
                 cst.parse_module("foo")
+
+    @data_provider(
+        {
+            "extra_bracket": ("import a\nitems_π = [1, 2]]\n", 2, "]"),
+            "mismatched_bracket": ("import a\nvalue =  (\n    42]\n", 3, "]"),
+            "crlf": ("def collect():\r\n\tx = [1]]\r\n", 2, "]"),
+            "cr": ("import a\rvalue = [1]]\r", 2, "]"),
+            "f_string": ('import a\ntext = f"résultat }"\n', 2, "}"),
+        }
+    )
+    def test_closing_delimiter_error_location(
+        self, source: str, line: int, delimiter: str
+    ) -> None:
+        with self.assertRaises(cst.ParserSyntaxError) as cm:
+            cst.parse_module(source)
+        source_line = source.splitlines()[line - 1]
+        column = source_line.rindex(delimiter)
+        error = cm.exception
+        self.assertEqual((error.raw_line, error.raw_column), (line, column))
+        caret = " " * len(source_line[:column].expandtabs()) + "^"
+        self.assertEqual(error.context, f"{source_line.expandtabs()}\n{caret}")
