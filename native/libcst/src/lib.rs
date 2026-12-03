@@ -8,7 +8,7 @@ use std::cmp::{max, min};
 pub mod tokenizer;
 
 pub use tokenizer::whitespace_parser::Config;
-use tokenizer::{whitespace_parser, TokConfig, Token, TokenIterator};
+use tokenizer::{whitespace_parser, TokConfig, TokError, Token, TokenIterator};
 
 mod nodes;
 use nodes::deflated::Module as DeflatedModule;
@@ -21,7 +21,7 @@ use parser::{ParserError, Result, TokVec};
 pub mod py;
 
 pub fn tokenize(text: &str) -> Result<Vec<Token>> {
-    let iter = TokenIterator::new(
+    let mut iter = TokenIterator::new(
         text,
         &TokConfig {
             async_hacks: false,
@@ -29,8 +29,22 @@ pub fn tokenize(text: &str) -> Result<Vec<Token>> {
         },
     );
 
-    iter.collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(|err| ParserError::TokenizerError(err, text))
+    iter.by_ref()
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|error| {
+            let position = matches!(
+                &error,
+                TokError::UnmatchedClosingParen(_)
+                    | TokError::MismatchedClosingParen(..)
+                    | TokError::MismatchedClosingParenOnLine(..)
+            )
+            .then(|| iter.token_start());
+            ParserError::TokenizerError {
+                error,
+                text,
+                position,
+            }
+        })
 }
 
 pub fn parse_module<'a>(
@@ -133,14 +147,17 @@ pub fn prettify_error(err: ParserError, label: &str) -> std::string::String {
 #[cfg(test)]
 mod test {
     use super::*;
-    use tokenizer::TokError;
 
     #[test]
     fn test_simple() {
         let n = parse_module("1_", None);
         assert_eq!(
             n.err().unwrap(),
-            ParserError::TokenizerError(TokError::BadDecimal, "1_")
+            ParserError::TokenizerError {
+                error: TokError::BadDecimal,
+                text: "1_",
+                position: None,
+            }
         );
     }
 

@@ -12,8 +12,12 @@ use thiserror::Error;
 #[allow(clippy::enum_variant_names)]
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ParserError<'a> {
-    #[error("tokenizer error: {0}")]
-    TokenizerError(TokError<'a>, &'a str),
+    #[error("tokenizer error: {error}")]
+    TokenizerError {
+        error: TokError<'a>,
+        text: &'a str,
+        position: Option<(usize, usize)>,
+    },
     #[error("parser error: {0}")]
     ParserError(
         peg::error::ParseError<<TokVec<'a> as Parse>::PositionRepr>,
@@ -37,12 +41,20 @@ mod py_error {
         fn from(e: ParserError) -> Self {
             Python::attach(|py| {
                 let lines = match &e {
-                    ParserError::TokenizerError(_, text) | ParserError::ParserError(_, text) => {
-                        text.lines().collect::<Vec<_>>()
-                    }
+                    ParserError::TokenizerError {
+                        text,
+                        position: Some(_),
+                        ..
+                    } => text.lines().flat_map(|line| line.split('\r')).collect(),
+                    ParserError::TokenizerError { text, .. }
+                    | ParserError::ParserError(_, text) => text.lines().collect::<Vec<_>>(),
                     _ => vec![""],
                 };
                 let (mut line, mut col) = match &e {
+                    ParserError::TokenizerError {
+                        position: Some((line, col)),
+                        ..
+                    } => (line - 1, *col),
                     ParserError::ParserError(err, ..) => {
                         (err.location.start_pos.line, err.location.start_pos.column)
                     }
