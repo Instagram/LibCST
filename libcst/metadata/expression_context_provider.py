@@ -17,38 +17,38 @@ class ExpressionContext(Enum):
 
     #: Load the value of a variable reference.
     #:
-    #: >>> libcst.MetadataWrapper(libcst.parse_module("a")).resolve(libcst.ExpressionContextProvider)
+    #: >>> libcst.MetadataWrapper(libcst.parse_module("a")).resolve(libcst.metadata.ExpressionContextProvider)
     #: mappingproxy({Name(
-    #:                   value='a',
-    #:                   lpar=[],
-    #:                   rpar=[],
-    #:               ): <ExpressionContext.LOAD: 1>})
+    #:     value='a',
+    #:     lpar=[],
+    #:     rpar=[],
+    #: ): <ExpressionContext.LOAD: 1>})
     LOAD = auto()
 
     #: Store a value to a variable reference by :class:`~libcst.Assign` (``=``),
     #: :class:`~libcst.AugAssign` (e.g. ``+=``, ``-=``, etc), or
     #: :class:`~libcst.AnnAssign`.
     #:
-    #: >>> libcst.MetadataWrapper(libcst.parse_module("a = b")).resolve(libcst.ExpressionContextProvider)
+    #: >>> libcst.MetadataWrapper(libcst.parse_module("a = b")).resolve(libcst.metadata.ExpressionContextProvider)
     #: mappingproxy({Name(
-    #:               value='a',
-    #:               lpar=[],
-    #:               rpar=[],
-    #:           ): <ExpressionContext.STORE: 2>, Name(
-    #:               value='b',
-    #:               lpar=[],
-    #:               rpar=[],
-    #:           ): <ExpressionContext.LOAD: 1>})
+    #:     value='a',
+    #:     lpar=[],
+    #:     rpar=[],
+    #: ): <ExpressionContext.STORE: 2>, Name(
+    #:     value='b',
+    #:     lpar=[],
+    #:     rpar=[],
+    #: ): <ExpressionContext.LOAD: 1>})
     STORE = auto()
 
     #: Delete value of a variable reference by ``del``.
     #:
-    #: >>> libcst.MetadataWrapper(libcst.parse_module("del a")).resolve(libcst.ExpressionContextProvider)
+    #: >>> libcst.MetadataWrapper(libcst.parse_module("del a")).resolve(libcst.metadata.ExpressionContextProvider)
     #: mappingproxy({Name(
-    #:                   value='a',
-    #:                   lpar=[],
-    #:                   rpar=[],
-    #:               ): < ExpressionContext.DEL: 3 >})
+    #:     value='a',
+    #:     lpar=[],
+    #:     rpar=[],
+    #: ): <ExpressionContext.DEL: 3>})
     DEL = auto()
 
 

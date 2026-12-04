@@ -95,6 +95,7 @@ lint = ["_flake8", "_ufmt", "_slotscheck", "_check_copyright"]
 test = "python -m coverage run -m libcst.tests"
 typecheck = "pyre check"
 docs = "sphinx-build -ab html docs/source docs/build"
+doctest = "sphinx-build -b doctest docs/source docs/build/doctest"
 
 [tool.slotscheck]
 exclude-modules = '^libcst\.(testing|tests)'
