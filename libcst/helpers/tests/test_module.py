@@ -102,7 +102,7 @@ class ModuleTest(UnitTest):
 
         self.assertEqual(get_absolute_module_for_import(module, import_node), output)
         if output is None:
-            with self.assertRaises(Exception):
+            with self.assertRaises(ValueError):
                 get_absolute_module_for_import_or_raise(module, import_node)
         else:
             self.assertEqual(
@@ -157,7 +157,7 @@ class ModuleTest(UnitTest):
             get_absolute_module_from_package_for_import(package, import_node), output
         )
         if output is None:
-            with self.assertRaises(Exception):
+            with self.assertRaises(ValueError):
                 get_absolute_module_from_package_for_import_or_raise(
                     package, import_node
                 )
