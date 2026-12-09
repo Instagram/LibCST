@@ -10,9 +10,13 @@ use pyo3::prelude::*;
 #[pyo3(name = "native")]
 pub fn libcst_native(_py: Python, m: &Bound<PyModule>) -> PyResult<()> {
     #[pyfn(m)]
-    #[pyo3(signature = (source, encoding=None))]
-    fn parse_module(source: String, encoding: Option<&str>) -> PyResult<Py<PyAny>> {
-        let m = crate::parse_module(source.as_str(), encoding)?;
+    #[pyo3(signature = (source, encoding=None, default_newline=None))]
+    fn parse_module(
+        source: String,
+        encoding: Option<&str>,
+        default_newline: Option<&str>,
+    ) -> PyResult<Py<PyAny>> {
+        let m = crate::parse_module_with_config(source.as_str(), encoding, default_newline)?;
         Python::attach(|py| m.try_into_py(py))
     }
 
