@@ -33,16 +33,27 @@ pub fn tokenize(text: &str) -> Result<Vec<Token>> {
         .map_err(|err| ParserError::TokenizerError(err, text))
 }
 
-pub fn parse_module<'a>(
+pub fn parse_module<'a>(module_text: &'a str, encoding: Option<&str>) -> Result<'a, Module<'a>> {
+    parse_module_with_config(module_text, encoding, None)
+}
+
+pub(crate) fn parse_module_with_config<'a>(
     mut module_text: &'a str,
     encoding: Option<&str>,
+    default_newline: Option<&'a str>,
 ) -> Result<'a, Module<'a>> {
     // Strip UTF-8 BOM
     if let Some(stripped) = module_text.strip_prefix('\u{feff}') {
         module_text = stripped;
     }
+
     let tokens = tokenize(module_text)?;
-    let conf = whitespace_parser::Config::new(module_text, &tokens);
+    let mut conf = whitespace_parser::Config::new(module_text, &tokens);
+
+    if let Some(newline) = default_newline {
+        conf.default_newline = newline;
+    }
+
     let tokvec = tokens.into();
     let m = parse_tokens_without_whitespace(&tokvec, module_text, encoding)?;
     Ok(m.inflate(&conf)?)

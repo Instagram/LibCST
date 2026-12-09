@@ -36,7 +36,14 @@ def _parse(
     from libcst import native
 
     if entrypoint == "file_input":
-        parse = partial(native.parse_module, encoding=encoding)
+        default_newline = config.default_newline
+        parse = partial(
+            native.parse_module,
+            encoding=encoding,
+            default_newline=(
+                default_newline if isinstance(default_newline, str) else None
+            ),
+        )
     elif entrypoint == "stmt_input":
         parse = native.parse_statement
     elif entrypoint == "expression_input":

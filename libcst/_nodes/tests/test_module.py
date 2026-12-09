@@ -14,6 +14,36 @@ from libcst.testing.utils import data_provider
 
 
 class ModuleTest(CSTNodeTest):
+    def test_parser_respects_default_newline(self) -> None:
+        sources = (
+            "x = 1\r\n",
+            "x = 1\n",
+            "x = 1\r\ny = 2\n",
+            "x = 1",
+            "",
+            "# comment\r\nx = 1\r\n",
+            "if True:\r\n    pass\r\n",
+        )
+
+        for source in sources:
+            for newline in ("\n", "\r\n", "\r"):
+                with self.subTest(source=source, newline=newline):
+                    config = cst.PartialParserConfig(default_newline=newline)
+                    module = cst.parse_module(source, config)
+
+                    self.assertEqual(module.default_newline, newline)
+                    self.assertEqual(module.code, source)
+
+                    node = cst.SimpleStatementLine(body=[cst.Pass()])
+                    self.assertEqual(module.code_for_node(node), "pass" + newline)
+
+    def test_parser_detects_default_newline(self) -> None:
+        source = "x = 1\r\n"
+        module = cst.parse_module(source)
+
+        self.assertEqual(module.default_newline, "\r\n")
+        self.assertEqual(module.code, source)
+
     @data_provider(
         (
             # simplest possible program
