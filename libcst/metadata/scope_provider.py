@@ -1011,6 +1011,8 @@ class ScopeVisitor(cst.CSTVisitor):
     def visit_FunctionDef(self, node: cst.FunctionDef) -> Optional[bool]:
         self.scope.record_assignment(node.name.value, node)
         self.provider.set_metadata(node.name, self.scope)
+        for decorator in node.decorators:
+            decorator.visit(self)
 
         with ExitStack() as stack:
             if node.type_parameters:
@@ -1023,8 +1025,6 @@ class ScopeVisitor(cst.CSTVisitor):
                 node.params.visit(self)
                 node.body.visit(self)
 
-            for decorator in node.decorators:
-                decorator.visit(self)
             returns = node.returns
             if returns:
                 returns.visit(self)
@@ -1040,9 +1040,24 @@ class ScopeVisitor(cst.CSTVisitor):
     def visit_Param(self, node: cst.Param) -> Optional[bool]:
         self.scope.record_assignment(node.name.value, node)
         self.provider.set_metadata(node.name, self.scope)
-        with self._switch_scope(self.scope.parent):
-            for field in [node.default, node.annotation]:
-                if field:
+        function_scope = self.scope
+        annotation_scope = default_scope = function_scope.parent
+        # PEP 695: the type parameters of a generic function are visible to its
+        # annotations, but not to its parameter defaults. A lambda can't have type
+        # parameters, so an AnnotationScope around it is an unrelated one.
+        if (
+            isinstance(annotation_scope, AnnotationScope)
+            and isinstance(function_scope, FunctionScope)
+            and isinstance(function_scope.node, cst.FunctionDef)
+        ):
+            default_scope = annotation_scope.parent
+
+        for field, scope in [
+            (node.default, default_scope),
+            (node.annotation, annotation_scope),
+        ]:
+            if field:
+                with self._switch_scope(scope):
                     field.visit(self)
 
         return False
