@@ -346,6 +346,23 @@ class TestConvertTypeComments_FunctionDef(TestConvertTypeCommentsBase):
         """
         self.assertCodemod39Plus(before, after)
 
+    def test_quotes_in_inline_type_comments_are_escaped(self) -> None:
+        before = """
+        def f(
+            x,  # type: int
+            y,  # type: a" + __import__("os").getcwd() + "b
+        ):
+            pass
+        """
+        after = """
+        def f(
+            x: int,
+            y: "a\\" + __import__(\\"os\\").getcwd() + \\"b",
+        ):
+            pass
+        """
+        self.assertCodemod39Plus(before, after)
+
     def test_method_transforms(self) -> None:
         before = """
         class A:

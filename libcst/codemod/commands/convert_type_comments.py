@@ -98,7 +98,10 @@ def _convert_annotation(
             return cst.Annotation(annotation=cst.parse_expression(raw))
         except cst.ParserSyntaxError:
             pass
-    return cst.Annotation(annotation=cst.SimpleString(f'"{raw}"'))
+    # The comment is arbitrary text, so escape the characters that would
+    # otherwise terminate the literal and have the remainder read as code.
+    escaped = raw.replace("\\", "\\\\").replace('"', '\\"')
+    return cst.Annotation(annotation=cst.SimpleString(f'"{escaped}"'))
 
 
 def _is_type_comment(comment: Optional[cst.Comment]) -> bool:
