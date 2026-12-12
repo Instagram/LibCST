@@ -420,3 +420,61 @@ class ConvertFormatStringCommandTest(CodemodTest):
         """
 
         self.assertCodemod(before, after)
+
+    def test_replacement_with_string_key(self) -> None:
+        """
+        Should treat a non-numeric element index as a string key, like format() does.
+        """
+
+        before = """
+            def foo() -> str:
+                return "{d[key]} {d[0]} {0[a.b]}".format(data, d=data)
+        """
+        after = """
+            def foo() -> str:
+                return f"{data['key']} {data[0]} {data['a.b']}"
+        """
+
+        self.assertCodemod(before, after)
+
+    def test_replacement_with_expression_needing_parens(self) -> None:
+        """
+        Should keep an argument's precedence when accessing an attribute or item.
+        """
+
+        before = """
+            def foo() -> str:
+                return "{0.real} {1[0]} {2}".format(a + b, [x] * 2, a + b)
+        """
+        after = """
+            def foo() -> str:
+                return f"{(a + b).real} {([x] * 2)[0]} {a + b}"
+        """
+
+        self.assertCodemod(before, after)
+
+    def test_repeated_argument(self) -> None:
+        """
+        Should only repeat an argument when evaluating it twice changes nothing.
+        """
+
+        before = """
+            def foo() -> str:
+                return "{0} {0.name} {x} {x}".format(baz, x=1)
+
+            def bar() -> str:
+                return "{0} {0}".format(foo())
+        """
+        after = """
+            def foo() -> str:
+                return f"{baz} {baz.name} {1} {1}"
+
+            def bar() -> str:
+                return "{0} {0}".format(foo())
+        """
+
+        self.assertCodemod(
+            before,
+            after,
+            expected_warnings=["Unsupported repeated use of a format() argument"],
+        )
