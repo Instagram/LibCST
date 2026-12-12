@@ -25,6 +25,23 @@ class ReturnCreateTest(CSTNodeTest):
                 "code": "return abc\n",
                 "expected_position": CodeRange((1, 0), (1, 10)),
             },
+            {
+                "node": cst.SimpleStatementLine(
+                    [
+                        cst.Return(
+                            cst.Lambda(
+                                cst.Parameters(),
+                                cst.Name("abc"),
+                                lpar=[cst.LeftParen()],
+                                rpar=[cst.RightParen()],
+                            ),
+                            whitespace_after_return=cst.SimpleWhitespace(""),
+                        )
+                    ]
+                ),
+                "code": "return(lambda: abc)\n",
+                "expected_position": CodeRange((1, 0), (1, 19)),
+            },
         )
     )
     def test_valid(self, **kwargs: Any) -> None:
@@ -35,6 +52,13 @@ class ReturnCreateTest(CSTNodeTest):
             {
                 "get_node": lambda: cst.Return(
                     cst.Name("abc"), whitespace_after_return=cst.SimpleWhitespace("")
+                ),
+                "expected_re": "Must have at least one space after 'return'.",
+            },
+            {
+                "get_node": lambda: cst.Return(
+                    cst.Lambda(cst.Parameters(), cst.Name("abc")),
+                    whitespace_after_return=cst.SimpleWhitespace(""),
                 ),
                 "expected_re": "Must have at least one space after 'return'.",
             },
