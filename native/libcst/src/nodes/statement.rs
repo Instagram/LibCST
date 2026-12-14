@@ -2783,6 +2783,15 @@ impl<'r, 'a> ParenthesizedDeflatedNode<'r, 'a> for DeflatedMatchValue<'r, 'a> {
             value: self.value.with_parens(left, right),
         }
     }
+    fn with_all_parens(
+        self,
+        left: Vec<DeflatedLeftParen<'r, 'a>>,
+        right: Vec<DeflatedRightParen<'r, 'a>>,
+    ) -> Self {
+        Self {
+            value: self.value.with_all_parens(left, right),
+        }
+    }
 }
 
 #[cst_node]
@@ -2832,6 +2841,15 @@ impl<'r, 'a> ParenthesizedDeflatedNode<'r, 'a> for DeflatedMatchSingleton<'r, 'a
     ) -> Self {
         Self {
             value: self.value.with_parens(left, right),
+        }
+    }
+    fn with_all_parens(
+        self,
+        left: Vec<DeflatedLeftParen<'r, 'a>>,
+        right: Vec<DeflatedRightParen<'r, 'a>>,
+    ) -> Self {
+        Self {
+            value: self.value.with_all_parens(left, right),
         }
     }
 }

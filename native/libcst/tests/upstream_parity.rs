@@ -5,10 +5,7 @@
 
 //! Checks that this crate produces the same CST as the last PEG-based release.
 
-use std::{
-    iter::once,
-    path::{Component, PathBuf},
-};
+use std::path::Path;
 
 /// Parses `src` with both crates and checks that both succeed with the same CST.
 fn assert_same_as_upstream(src: &str) {
@@ -26,32 +23,32 @@ fn assert_same_as_upstream(src: &str) {
 /// The roundtrip fixtures all parse, so both crates must give the same CST for each.
 #[test]
 fn fixtures() {
-    let mut path = PathBuf::from(file!());
-    path.pop();
-    let dir: PathBuf = path
-        .components()
-        .skip(1)
-        .chain(once(Component::Normal("fixtures".as_ref())))
-        .collect();
-    let files = dir
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let mut files: Vec<_> = dir
         .read_dir()
         .expect("should list the fixtures")
-        .map(|entry| {
-            let path = entry.expect("should list a fixture").path();
-            std::fs::read_to_string(&path).expect("should read a fixture")
-        });
-    let mut count = 0;
-    for src in files {
-        let ours = libcst_native::parse_module(&src, None).expect("should parse the fixture");
-        let theirs = libcst_upstream::parse_module(&src, None).expect("upstream should parse it");
+        .map(|entry| entry.expect("should list a fixture").path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "py"))
+        .collect();
+    files.sort();
+    assert_eq!(
+        files.len(),
+        35,
+        "all 35 roundtrip fixtures should be checked"
+    );
+    for path in files {
+        let src = std::fs::read_to_string(&path).expect("should read a fixture");
+        let ours = libcst_native::parse_module(&src, None)
+            .unwrap_or_else(|e| panic!("should parse {}: {e}", path.display()));
+        let theirs = libcst_upstream::parse_module(&src, None)
+            .unwrap_or_else(|e| panic!("upstream should parse {}: {e}", path.display()));
         assert_eq!(
             format!("{ours:?}"),
             format!("{theirs:?}"),
-            "CSTs should match for {src:?}"
+            "CSTs should match for {}",
+            path.display()
         );
-        count += 1;
     }
-    assert_eq!(count, 35, "all 35 roundtrip fixtures should be checked");
 }
 
 /// Upstream's grammar has no rule for an annotated target in redundant parentheses, so neither

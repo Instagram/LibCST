@@ -38,8 +38,8 @@ Parsing is done by
 
 These steps are wrapped into a high-level `parse_module` API
 [here](https://github.com/Instagram/LibCST/blob/main/native/libcst/src/lib.rs),
-along with `parse_statement` and `parse_expression` functions which all just accept the
-input string and an optional encoding.
+along with `parse_statement` and `parse_expression` functions. Only `parse_module` also
+accepts an optional encoding.
 
 These Rust functions are exposed to Python
 [here](https://github.com/Instagram/LibCST/blob/main/native/libcst/src/py.rs) using the
@@ -77,22 +77,33 @@ with references into the input: the output nodes don't own any strings, but refe
 slices of the original input (hence the `'r, 'a` lifetime parameters on almost all
 nodes).
 
-For every valid file the old PEG-based parser accepted, the CST is unchanged. What
-parses differs only on invalid or newer code:
+For code both parsers accept, the CST is unchanged, apart from the continuation lines
+below. What parses differs in a few places:
 
 * Ruff rejects some invalid code the old parser accepted, for example bytes mixed with
-  `str` literals, non-ASCII bytes literals, unknown `\N{...}` names and `except` mixed
-  with `except*`.
-* Ruff treats a line that holds only a line continuation as part of the next line, as
-  CPython does. The old parser ignored the indentation of such a line, so some files
-  with one parse only with the old parser. Directly before a line that changes
-  indentation, such a line is always an error.
-* Mixed tabs and spaces are checked the way CPython checks them, and nesting is limited
-  to 99 levels, as in the old parser.
-* Ruff accepts newer syntax the old parser rejects, such as `tr"..."` t-strings.
+  `str` literals, non-ASCII bytes literals, unknown `\N{...}` names, `except` mixed
+  with `except*`, and a bare generator expression in an f-string field.
+* A line that holds only a line continuation, directly before a statement, is an
+  error. CPython accepts one and the old parser dropped it, because no CST node can
+  own such a line; rejecting it keeps a successful parse round-tripping. A continuation
+  that joins a blank or comment line is fine, as is one inside a statement.
+* Mixed tabs and spaces are checked with CPython's column widths, and nesting is
+  limited to 99 levels, as in the old parser. Indentation that is deeper than the
+  enclosing level without extending it, or that differs after a form feed, is still
+  rejected or rewritten as it was before.
+* Ruff accepts newer syntax the old parser rejects, such as `tr"..."` t-strings, and
+  the trailing comma in `except A,:` that CPython allows.
 * Ruff's parser also accepts a few invalid forms that CPython and the old parser
   reject: `try` with `else` but no `except`, and `yield` as an operand without
   parentheses, as in `yield , 3`.
+
+The Rust API changed with the parser, so this needs a breaking release of the crate:
+`tokenize` returns the `Config` its tokens refer to, `Token` holds a Ruff `TextRange`
+and opaque whitespace state ids instead of positions and shared states, `Config` cannot
+be constructed by callers, `parse_tokens_without_whitespace` and the `trace` feature
+are gone, and the error enums have new variants and payloads. `tokenize` also only
+lexes, so errors Ruff defers to its parser are not reported as the specific `TokError`
+the old tokenizer used.
 
 ### Whitespace parsing
 

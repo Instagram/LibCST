@@ -429,20 +429,20 @@ fn make_comma<'input, 'a>(tok: TokenRef<'input, 'a>) -> Comma<'input, 'a> {
 
 fn make_name_or_attr<'input, 'a>(
     first_tok: Name<'input, 'a>,
-    mut tail: Vec<(TokenRef<'input, 'a>, Name<'input, 'a>)>,
+    tail: Vec<(TokenRef<'input, 'a>, Name<'input, 'a>)>,
 ) -> NameOrAttribute<'input, 'a> {
-    if let Some((dot, name)) = tail.pop() {
-        let dot = make_dot(dot);
-        NameOrAttribute::A(Box::new(Attribute {
+    // A dotted name can be arbitrarily long, so fold it rather than recurse over it.
+    let mut value = NameOrAttribute::N(Box::new(first_tok));
+    for (dot, name) in tail {
+        value = NameOrAttribute::A(Box::new(Attribute {
             attr: name,
-            dot,
+            dot: make_dot(dot),
             lpar: Default::default(),
             rpar: Default::default(),
-            value: Box::new(make_name_or_attr(first_tok, tail).into()),
-        }))
-    } else {
-        NameOrAttribute::N(Box::new(first_tok))
+            value: Box::new(value.into()),
+        }));
     }
+    value
 }
 
 fn make_name<'input, 'a>(tok: TokenRef<'input, 'a>) -> Name<'input, 'a> {
@@ -547,20 +547,6 @@ fn make_lazy_import_from<'input, 'a>(
     }
 }
 
-fn make_import_from_as_names<'input, 'a>(
-    first: ImportAlias<'input, 'a>,
-    tail: Vec<(Comma<'input, 'a>, ImportAlias<'input, 'a>)>,
-) -> Vec<ImportAlias<'input, 'a>> {
-    let mut ret = Vec::with_capacity(tail.len() + 1);
-    let mut cur = first;
-    for (comma, alias) in tail {
-        ret.push(cur.with_comma(comma));
-        cur = alias;
-    }
-    ret.push(cur);
-    ret
-}
-
 fn make_lpar<'input, 'a>(tok: TokenRef<'input, 'a>) -> LeftParen<'input, 'a> {
     LeftParen { lpar_tok: tok }
 }
@@ -602,18 +588,18 @@ fn make_attribute<'input, 'a>(
 fn make_starred_element<'input, 'a>(
     star_tok: TokenRef<'input, 'a>,
     rest: Element<'input, 'a>,
-) -> StarredElement<'input, 'a> {
+) -> GrammarResult<StarredElement<'input, 'a>> {
     let value = match rest {
         Element::Simple { value, .. } => value,
-        _ => panic!("Internal error while making starred element"),
+        _ => return Err("starred element is already starred"),
     };
-    StarredElement {
+    Ok(StarredElement {
         value: Box::new(value),
         lpar: Default::default(),
         rpar: Default::default(),
         comma: Default::default(),
         star_tok,
-    }
+    })
 }
 
 fn make_assignment<'input, 'a>(
@@ -642,14 +628,10 @@ fn expr_to_element<'input, 'a>(expr: Expression<'input, 'a>) -> Element<'input, 
 }
 
 fn make_tuple<'input, 'a>(
-    first: Element<'input, 'a>,
-    rest: Vec<(Comma<'input, 'a>, Element<'input, 'a>)>,
-    trailing_comma: Option<Comma<'input, 'a>>,
+    elements: Vec<Element<'input, 'a>>,
     lpar: Option<LeftParen<'input, 'a>>,
     rpar: Option<RightParen<'input, 'a>>,
 ) -> Tuple<'input, 'a> {
-    let elements = comma_separate(first, rest, trailing_comma);
-
     let lpar = lpar.map(|l| vec![l]).unwrap_or_default();
     let rpar = rpar.map(|r| vec![r]).unwrap_or_default();
 
@@ -807,7 +789,7 @@ fn merge_comp_fors<'input, 'a>(
         return Err("shallower comprehension");
     }
     let mut it = comp_fors.into_iter().rev();
-    let first = it.next().expect("cant merge empty comp_fors");
+    let first = it.next().ok_or("comprehension without a for")?;
 
     Ok(it.fold(first, |acc, curr| CompFor {
         inner_for_in: Some(Box::new(acc)),
@@ -968,24 +950,6 @@ fn make_dict<'input, 'a>(
     }
 }
 
-fn make_double_starred_keypairs<'input, 'a>(
-    first: DictElement<'input, 'a>,
-    rest: Vec<(Comma<'input, 'a>, DictElement<'input, 'a>)>,
-    trailing_comma: Option<Comma<'input, 'a>>,
-) -> Vec<DictElement<'input, 'a>> {
-    let mut elements = Vec::with_capacity(rest.len() + 1);
-    let mut current = first;
-    for (comma, next) in rest {
-        elements.push(current.with_comma(comma));
-        current = next;
-    }
-    if let Some(comma) = trailing_comma {
-        current = current.with_comma(comma);
-    }
-    elements.push(current);
-    elements
-}
-
 fn make_dict_element<'input, 'a>(
     el: (
         Expression<'input, 'a>,
@@ -1052,27 +1016,6 @@ fn make_slice<'input, 'a>(
         first_colon,
         second_colon,
     }))
-}
-
-fn make_slices<'input, 'a>(
-    first: BaseSlice<'input, 'a>,
-    rest: Vec<(Comma<'input, 'a>, BaseSlice<'input, 'a>)>,
-    trailing_comma: Option<Comma<'input, 'a>>,
-) -> Vec<SubscriptElement<'input, 'a>> {
-    let mut elements = Vec::with_capacity(rest.len() + 1);
-    let mut current = first;
-    for (comma, next) in rest {
-        elements.push(SubscriptElement {
-            slice: current,
-            comma: Some(comma),
-        });
-        current = next;
-    }
-    elements.push(SubscriptElement {
-        slice: current,
-        comma: trailing_comma,
-    });
-    elements
 }
 
 fn make_subscript<'input, 'a>(
@@ -1395,7 +1338,7 @@ fn make_strings<'input, 'a>(
         return Err("shorter concatenated string");
     }
     let mut strings = s.into_iter().rev();
-    let (first, _) = strings.next().expect("no strings to make a string of");
+    let (first, _) = strings.next().ok_or("string without parts")?;
     Ok(strings.fold(first, |acc, (str, tok)| {
         let ret: String<'input, 'a> = String::Concatenated(ConcatenatedString {
             left: Box::new(str),

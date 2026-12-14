@@ -76,8 +76,8 @@ pub enum TokError<'t> {
     BadCharacter(char),
     #[error("invalid token {0:?}")]
     InvalidToken(&'t str),
-    #[error("line continuation before a change of indentation")]
-    ContinuationBeforeIndentChange,
+    #[error("line continuation on its own line before a statement")]
+    ContinuationBeforeStatement,
 }
 
 #[derive(Clone)]

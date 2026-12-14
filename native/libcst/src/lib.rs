@@ -46,14 +46,11 @@ pub fn parse_module<'a>(module_text: &'a str, encoding: Option<&str>) -> Result<
 /// benchmarks time the two steps separately.
 #[doc(hidden)]
 pub fn with_deflated_module<'a, R>(
-    mut module_text: &'a str,
+    module_text: &'a str,
     encoding: Option<&str>,
     f: impl for<'r> FnOnce(DeflatedModule<'r, 'a>, &Config<'a>) -> R,
 ) -> Result<'a, R> {
-    // Strip UTF-8 BOM
-    if let Some(stripped) = module_text.strip_prefix('\u{feff}') {
-        module_text = stripped;
-    }
+    let module_text = strip_bom(module_text);
     let parsed = parse_with_ruff(module_text)?;
     let (tokvec, config) = tokens_of(module_text, &parsed)?;
     let module = parser::build_module(&tokvec, parsed.syntax(), encoding)
@@ -64,6 +61,7 @@ pub fn with_deflated_module<'a, R>(
 }
 
 pub fn parse_statement(text: &str) -> Result<Statement> {
+    let text = strip_bom(text);
     let parsed = parse_with_ruff(text)?;
     let (tokvec, config) = tokens_of(text, &parsed)?;
     let statement = parser::build_statement(&tokvec, parsed.syntax())
@@ -73,12 +71,19 @@ pub fn parse_statement(text: &str) -> Result<Statement> {
 }
 
 pub fn parse_expression(text: &str) -> Result<Expression> {
+    let text = strip_bom(text);
     let parsed = parse_with_ruff(text)?;
     let (tokvec, config) = tokens_of(text, &parsed)?;
     let expression = parser::build_expression(&tokvec, parsed.syntax())
         .map_err(|err| unsupported_syntax(err, &config))?;
     drop(parsed);
     Ok(expression.inflate(&config)?)
+}
+
+/// Ruff skips a UTF-8 BOM, so the tokens would start after it and the whitespace parser would
+/// read it as indentation.
+fn strip_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
 fn parse_with_ruff(text: &str) -> Result<'_, Parsed<ModModule>> {
@@ -199,6 +204,49 @@ mod test {
                 "{src:?} rendered as {rendered:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_bom_and_parenthesized_match_pieces() {
+        assert!(parse_statement("\u{feff}x = 1\n").is_ok());
+        assert!(parse_expression("\u{feff}x").is_ok());
+        for src in [
+            "match x:\n    case {(1): a}: pass\n",
+            "match x:\n    case {(a.b): c}: pass\n",
+            "match x:\n    case {(1+2j): a}: pass\n",
+            "match x:\n    case (C)(x): pass\n",
+            "match x:\n    case (a.C)(x): pass\n",
+            "match x:\n    case (1)+2j: pass\n",
+            "match x:\n    case 1+(2j): pass\n",
+        ] {
+            assert!(parse_module(src, None).is_err(), "{src:?} should not parse");
+        }
+        for src in [
+            "match x:\n    case (1+2j): pass\n",
+            "match x:\n    case ((1)): pass\n",
+            "match x:\n    case (C()): pass\n",
+            "match x:\n    case {1+2j: a}: pass\n",
+        ] {
+            assert!(parse_module(src, None).is_ok(), "{src:?} should parse");
+        }
+    }
+
+    // `stacker` does nothing where `psm` has no implementation, as in Ruff's own tests.
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn test_builder_deep_nesting() {
+        // Building only: inflating and dropping a deep CST still recurse, so leak it.
+        let build = |src: &str| {
+            with_deflated_module(src, None, |module, _| std::mem::forget(module))
+                .expect("should build")
+        };
+        build(&format!("if a: pass\n{}", "elif a: pass\n".repeat(2000)));
+        build(&format!("import a{}\n", ".a".repeat(5000)));
+        build(&format!(
+            "f'{}'",
+            format!("{}{{a}}{}", "{a:".repeat(200), "}".repeat(200))
+        ));
+        build(&format!("x = {}a{}\n", "(".repeat(2000), ")".repeat(2000)));
     }
 
     // ----- Python 3.15 syntax (PEP 810, PEP 798, unary + in match) -----

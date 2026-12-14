@@ -59,6 +59,14 @@ pub trait ParenthesizedDeflatedNode<'r, 'a> {
         left: DeflatedLeftParen<'r, 'a>,
         right: DeflatedRightParen<'r, 'a>,
     ) -> Self;
+
+    /// Adds every redundant parenthesis around this node at once, in source order. Adding them
+    /// one pair at a time inserts at the front of `lpar` for each pair.
+    fn with_all_parens(
+        self,
+        left: Vec<DeflatedLeftParen<'r, 'a>>,
+        right: Vec<DeflatedRightParen<'r, 'a>>,
+    ) -> Self;
 }
 impl<'r, 'a, T: ParenthesizedDeflatedNode<'r, 'a>> ParenthesizedDeflatedNode<'r, 'a> for Box<T> {
     fn with_parens(
@@ -67,6 +75,13 @@ impl<'r, 'a, T: ParenthesizedDeflatedNode<'r, 'a>> ParenthesizedDeflatedNode<'r,
         right: DeflatedRightParen<'r, 'a>,
     ) -> Self {
         Self::new((*self).with_parens(left, right))
+    }
+    fn with_all_parens(
+        self,
+        left: Vec<DeflatedLeftParen<'r, 'a>>,
+        right: Vec<DeflatedRightParen<'r, 'a>>,
+    ) -> Self {
+        Self::new((*self).with_all_parens(left, right))
     }
 }
 

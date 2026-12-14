@@ -34,8 +34,8 @@ type BuildResult<T> = std::result::Result<T, UnsupportedSyntax>;
 
 /// Like Ruff's parser, recurse on the current stack while nesting is shallow, and past that depth
 /// grow the stack by `STACK_SIZE` whenever less than `STACK_RED_ZONE` is left. This only protects
-/// building the CST: inflating, codegen and dropping it still recurse on the current stack, as in
-/// upstream.
+/// building the CST: inflating, codegen and dropping it, and dropping Ruff's AST, still recurse
+/// on the current stack, as in upstream.
 const MAX_UNCHECKED_DEPTH: usize = 20;
 const STACK_RED_ZONE: usize = 100 * 1024;
 const STACK_SIZE: usize = 1024 * 1024;
@@ -93,7 +93,7 @@ pub(crate) fn build_expression<'r, 'a>(
 struct Builder<'r, 'a> {
     toks: &'r [Token<'a>],
     pos: usize,
-    /// How many expressions and patterns enclose the current one.
+    /// How many recursive builder calls enclose the current one.
     depth: usize,
 }
 
@@ -109,15 +109,23 @@ impl<'r, 'a> Builder<'r, 'a> {
     }
 
     /// Runs `f` one nesting level deeper.
+    #[inline]
     fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.depth += 1;
         let result = if self.depth > MAX_UNCHECKED_DEPTH {
-            stacker::maybe_grow(STACK_RED_ZONE, STACK_SIZE, || f(self))
+            self.grow_stack(f)
         } else {
             f(self)
         };
         self.depth -= 1;
         result
+    }
+
+    /// Probing the stack accesses thread-local state, so keep it out of the shallow path, as
+    /// Ruff's parser does.
+    #[cold]
+    fn grow_stack<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        stacker::maybe_grow(STACK_RED_ZONE, STACK_SIZE, || f(self))
     }
 
     /// Runs `build`, recording where it stopped if it fails.
@@ -252,7 +260,10 @@ impl<'r, 'a> Builder<'r, 'a> {
         stmts: &[ast::Stmt],
     ) -> BuildResult<(SimpleStatementParts<'r, 'a>, usize)> {
         let first_tok = self.peek();
-        let first_statement = self.small_stmt(&stmts[0])?;
+        let first = stmts
+            .first()
+            .ok_or(UnsupportedSyntax::Unexpected("empty statement suite"))?;
+        let first_statement = self.small_stmt(first)?;
         let mut rest = Vec::new();
         let mut last_semi = None;
         while let Some(semi) = self.eat(";") {
@@ -287,7 +298,7 @@ impl<'r, 'a> Builder<'r, 'a> {
         }
         let nl = self.bump();
         let indent = self.expect_type(Indent)?;
-        let statements = self.statements(body)?;
+        let statements = self.nested(|b| b.statements(body))?;
         let dedent = self.expect_type(Dedent)?;
         Ok(make_indented_block(nl, indent, statements, dedent))
     }
@@ -551,26 +562,14 @@ impl<'r, 'a> Builder<'r, 'a> {
         &mut self,
         aliases: &[ast::Alias],
     ) -> BuildResult<Vec<ImportAlias<'r, 'a>>> {
-        let mut built = Vec::with_capacity(aliases.len());
-        let mut commas = Vec::with_capacity(aliases.len());
-        for (i, alias) in aliases.iter().enumerate() {
-            if i > 0 {
-                commas.push(make_comma(self.expect_tok(",")?));
-            }
-            let name = NameOrAttribute::N(Box::new(self.name()?));
-            built.push(make_import_alias(
-                name,
-                self.as_name(alias.asname.as_ref())?,
-            ));
+        if aliases.is_empty() {
+            return Err(UnsupportedSyntax::Unexpected("empty import"));
         }
-        let mut built = built.into_iter();
-        let first = built
-            .next()
-            .ok_or(UnsupportedSyntax::Unexpected("empty import"))?;
-        Ok(make_import_from_as_names(
-            first,
-            commas.into_iter().zip(built).collect(),
-        ))
+        // A trailing comma is only allowed in parentheses, where the caller attaches it.
+        self.comma_list_without_last_comma(aliases, |b, alias| {
+            let name = NameOrAttribute::N(Box::new(b.name()?));
+            Ok(make_import_alias(name, b.as_name(alias.asname.as_ref())?))
+        })
     }
 
     fn compound_stmt(
@@ -638,13 +637,12 @@ impl<'r, 'a> Builder<'r, 'a> {
         let orelse = match clauses.split_first() {
             None => None,
             Some((clause, rest)) => match &clause.test {
-                Some(test) => Some(OrElse::Elif(self.if_stmt(
-                    "elif",
-                    test,
-                    &clause.body,
-                    rest,
-                    true,
-                )?)),
+                // An `elif` chain recurses at one indentation level.
+                Some(test) => {
+                    Some(OrElse::Elif(self.nested(|b| {
+                        b.if_stmt("elif", test, &clause.body, rest, true)
+                    })?))
+                }
                 None => self.else_block(&clause.body)?.map(OrElse::Else),
             },
         };
@@ -1044,17 +1042,36 @@ impl<'r, 'a> Builder<'r, 'a> {
     fn pattern(&mut self, p: &ast::Pattern) -> BuildResult<MatchPattern<'r, 'a>> {
         let lpars = self.open_parens(p.start().to_usize())?;
         let pattern = self.nested(|b| b.pattern_inner(p))?;
+        if lpars.is_empty() {
+            return Ok(pattern);
+        }
         let rpars = self.close_parens(lpars.len())?;
-        Ok(lpars
-            .into_iter()
-            .rev()
-            .zip(rpars)
-            .fold(pattern, |p, (l, r)| p.with_parens(l, r)))
+        Ok(pattern.with_all_parens(lpars, rpars))
+    }
+
+    /// Builds a match value or mapping key. Ruff's range for a complex literal includes any
+    /// parentheses around its parts, which CPython rejects, as in `(1)+2j` or `1+(2j)`; the
+    /// parentheses around the literal itself have already been consumed by the caller.
+    fn match_value(&mut self, e: &ast::Expr) -> BuildResult<Expression<'r, 'a>> {
+        if matches!(e, ast::Expr::BinOp(_))
+            && self
+                .toks
+                .get(self.pos..)
+                .unwrap_or_default()
+                .iter()
+                .take_while(|t| t.range.start().to_usize() < e.end().to_usize())
+                .any(|t| t.r#type == TokType::Op && matches!(t.string, "(" | ")"))
+        {
+            return Err(UnsupportedSyntax::Unexpected(
+                "parenthesized complex literal part",
+            ));
+        }
+        self.expr(e)
     }
 
     fn pattern_inner(&mut self, p: &ast::Pattern) -> BuildResult<MatchPattern<'r, 'a>> {
         Ok(match p {
-            ast::Pattern::MatchValue(v) => make_match_value(self.expr(&v.value)?),
+            ast::Pattern::MatchValue(v) => make_match_value(self.match_value(&v.value)?),
             ast::Pattern::MatchSingleton(_) => make_match_singleton(self.name()?),
             ast::Pattern::MatchSequence(seq) => {
                 if let Some(lbrak) = self.eat("[") {
@@ -1139,11 +1156,18 @@ impl<'r, 'a> Builder<'r, 'a> {
         &mut self,
         m: &ast::PatternMatchMapping,
     ) -> BuildResult<MatchPattern<'r, 'a>> {
+        if m.keys.len() != m.patterns.len() {
+            return Err(UnsupportedSyntax::Unexpected("mapping pattern"));
+        }
         let lbrace = make_left_brace(self.expect_tok("{")?);
         let mut elements = Vec::with_capacity(m.keys.len());
         let mut el_comma = None;
         for (i, (key, pattern)) in m.keys.iter().zip(&m.patterns).enumerate() {
-            let key = self.expr(key)?;
+            if self.offset() < key.start().to_usize() {
+                // CPython allows no parentheses around a mapping key, as in `{(1): a}`.
+                return Err(UnsupportedSyntax::Unexpected("parenthesized mapping key"));
+            }
+            let key = self.match_value(key)?;
             let colon = self.expect_tok(":")?;
             let mut element = make_match_mapping_element(key, colon, self.pattern(pattern)?);
             if let Some(comma) = self.eat(",") {
@@ -1169,6 +1193,12 @@ impl<'r, 'a> Builder<'r, 'a> {
     }
 
     fn class_pattern(&mut self, c: &ast::PatternMatchClass) -> BuildResult<MatchPattern<'r, 'a>> {
+        if self.offset() < c.cls.start().to_usize() {
+            // CPython allows no parentheses around a class pattern name, as in `(C)(x)`.
+            return Err(UnsupportedSyntax::Unexpected(
+                "parenthesized class pattern name",
+            ));
+        }
         let cls = match self.expr(&c.cls)? {
             Expression::Name(n) => NameOrAttribute::N(n),
             Expression::Attribute(a) => NameOrAttribute::A(a),
@@ -1244,11 +1274,7 @@ impl<'r, 'a> Builder<'r, 'a> {
             return Ok(expr);
         }
         let rpars = self.close_parens(lpars.len())?;
-        Ok(lpars
-            .into_iter()
-            .rev()
-            .zip(rpars)
-            .fold(expr, |e, (l, r)| e.with_parens(l, r)))
+        Ok(expr.with_all_parens(lpars, rpars))
     }
 
     fn element(&mut self, e: &ast::Expr) -> BuildResult<Element<'r, 'a>> {
@@ -1295,8 +1321,12 @@ impl<'r, 'a> Builder<'r, 'a> {
                 let lbrak = make_left_bracket(self.expect_tok("[")?);
                 let slices = match &*s.slice {
                     ast::Expr::Tuple(t) if !t.parenthesized => {
-                        let (first, rest, trailing) = self.separated(&t.elts, |b, e| b.slice(e))?;
-                        make_slices(first, rest, trailing)
+                        self.comma_separated(&t.elts, |b, e| {
+                            Ok(SubscriptElement {
+                                slice: b.slice(e)?,
+                                comma: None,
+                            })
+                        })?
                     }
                     slice => vec![SubscriptElement {
                         slice: self.slice(slice)?,
@@ -1338,6 +1368,9 @@ impl<'r, 'a> Builder<'r, 'a> {
                     .operands
                     .split_first()
                     .ok_or(UnsupportedSyntax::Unexpected("empty comparison"))?;
+                if c.ops.len() != rest.len() {
+                    return Err(UnsupportedSyntax::Unexpected("comparison"));
+                }
                 let first = self.expr(first)?;
                 let mut tail = Vec::with_capacity(rest.len());
                 for (op, operand) in c.ops.iter().zip(rest) {
@@ -1382,9 +1415,7 @@ impl<'r, 'a> Builder<'r, 'a> {
                 let elements = if d.items.is_empty() {
                     vec![]
                 } else {
-                    let (first, rest, trailing) =
-                        self.separated(&d.items, |b, item| b.dict_element(item))?;
-                    make_double_starred_keypairs(first, rest, trailing)
+                    self.comma_separated(&d.items, |b, item| b.dict_element(item))?
                 };
                 let rbrace = make_right_brace(self.expect_tok("}")?);
                 Expression::Dict(Box::new(make_dict(lbrace, elements, rbrace)))
@@ -1472,7 +1503,9 @@ impl<'r, 'a> Builder<'r, 'a> {
             ast::Expr::Starred(s) => {
                 let star = self.expect_tok("*")?;
                 let value = self.element(&s.value)?;
-                Expression::StarredElement(Box::new(make_starred_element(star, value)))
+                Expression::StarredElement(Box::new(
+                    make_starred_element(star, value).map_err(UnsupportedSyntax::Rejected)?,
+                ))
             }
             ast::Expr::Slice(_) | ast::Expr::IpyEscapeCommand(_) => {
                 return Err(UnsupportedSyntax::Unexpected("expression"));
@@ -1482,9 +1515,9 @@ impl<'r, 'a> Builder<'r, 'a> {
 
     fn tuple(&mut self, t: &ast::ExprTuple) -> BuildResult<Expression<'r, 'a>> {
         if !t.parenthesized {
-            let (first, rest, trailing) = self.separated(&t.elts, |b, e| b.element(e))?;
+            let elements = self.comma_separated(&t.elts, |b, e| b.element(e))?;
             return Ok(Expression::Tuple(Box::new(make_tuple(
-                first, rest, trailing, None, None,
+                elements, None, None,
             ))));
         }
         let lpar = make_lpar(self.expect_tok("(")?);
@@ -1494,12 +1527,10 @@ impl<'r, 'a> Builder<'r, 'a> {
                 Tuple::default().with_parens(lpar, rpar),
             )));
         }
-        let (first, rest, trailing) = self.separated(&t.elts, |b, e| b.element(e))?;
+        let elements = self.comma_separated(&t.elts, |b, e| b.element(e))?;
         let rpar = make_rpar(self.expect_tok(")")?);
         Ok(Expression::Tuple(Box::new(make_tuple(
-            first,
-            rest,
-            trailing,
+            elements,
             Some(lpar),
             Some(rpar),
         ))))
@@ -1611,37 +1642,45 @@ impl<'r, 'a> Builder<'r, 'a> {
     // Strings
 
     fn strings(&mut self, e: &ast::Expr) -> BuildResult<Expression<'r, 'a>> {
-        let mut fstrings = Vec::new();
-        let mut tstrings: &[ast::TString] = &[];
-        match e {
-            ast::Expr::FString(f) => fstrings.extend(f.value.iter().filter_map(|p| match p {
+        let mut fstrings = match e {
+            ast::Expr::FString(f) => Some(f.value.iter().filter_map(|p| match p {
                 FStringPartRef::FString(f) => Some(f),
                 FStringPartRef::Literal(_) => None,
             })),
-            ast::Expr::TString(t) => tstrings = t.value.as_slice(),
-            _ => {}
-        }
-        let mut fstrings = fstrings.into_iter();
-        let mut tstrings = tstrings.iter();
-        let end = e.end().to_usize();
-        let mut parts = Vec::new();
-        while self.offset() < end {
-            let part = match self.peek().r#type {
-                STRING => make_string(self.bump()),
+            _ => None,
+        };
+        let mut tstrings = match e {
+            ast::Expr::TString(t) => t.value.as_slice().iter(),
+            _ => [].iter(),
+        };
+        let mut next_part = |b: &mut Self| -> BuildResult<String<'r, 'a>> {
+            Ok(match b.peek().r#type {
+                STRING => make_string(b.bump()),
                 FStringStart => {
                     let f = fstrings
-                        .next()
+                        .as_mut()
+                        .and_then(|fstrings| fstrings.next())
                         .ok_or(UnsupportedSyntax::Unexpected("f-string"))?;
-                    String::Formatted(self.fstring(f)?)
+                    String::Formatted(b.fstring(f)?)
                 }
                 TStringStart => {
                     let t = tstrings
                         .next()
                         .ok_or(UnsupportedSyntax::Unexpected("t-string"))?;
-                    String::Templated(self.tstring(t)?)
+                    String::Templated(b.tstring(t)?)
                 }
                 _ => return Err(UnsupportedSyntax::Unexpected("string part")),
-            };
+            })
+        };
+        let end = e.end().to_usize();
+        let first = next_part(self)?;
+        if self.offset() >= end {
+            // Most literals are not concatenated, so they need no vector of parts.
+            return Ok(first.into());
+        }
+        let mut parts = vec![(first, self.peek())];
+        while self.offset() < end {
+            let part = next_part(self)?;
             parts.push((part, self.peek()));
         }
         Ok(make_strings(parts)
@@ -1676,7 +1715,8 @@ impl<'r, 'a> Builder<'r, 'a> {
                 let spec = match &i.format_spec {
                     Some(spec) => {
                         let colon = self.expect_tok(":")?;
-                        Some((colon, self.fstring_parts(&spec.elements)?))
+                        // Format specs nest without nesting an expression.
+                        Some((colon, self.nested(|b| b.fstring_parts(&spec.elements))?))
                     }
                     None => None,
                 };
@@ -1717,7 +1757,7 @@ impl<'r, 'a> Builder<'r, 'a> {
                 let spec = match &i.format_spec {
                     Some(spec) => {
                         let colon = self.expect_tok(":")?;
-                        Some((colon, self.tstring_parts(&spec.elements)?))
+                        Some((colon, self.nested(|b| b.tstring_parts(&spec.elements))?))
                     }
                     None => None,
                 };

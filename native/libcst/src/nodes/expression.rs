@@ -1920,6 +1920,15 @@ pub struct SubscriptElement<'a> {
     pub comma: Option<Comma<'a>>,
 }
 
+impl<'r, 'a> WithComma<'r, 'a> for DeflatedSubscriptElement<'r, 'a> {
+    fn with_comma(self, comma: DeflatedComma<'r, 'a>) -> Self {
+        Self {
+            comma: Some(comma),
+            ..self
+        }
+    }
+}
+
 impl<'r, 'a> Inflate<'a> for DeflatedSubscriptElement<'r, 'a> {
     type Inflated = SubscriptElement<'a>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {

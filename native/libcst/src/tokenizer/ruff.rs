@@ -28,11 +28,17 @@ use super::TokError;
 use super::TokType;
 use super::Token;
 
-/// Tokenizes `text` with Ruff's lexer. The `Config` holds the whitespace states the tokens refer
-/// to.
+/// Tokenizes `text` with Ruff's lexer, ignoring a leading UTF-8 BOM. The `Config` holds the
+/// whitespace states the tokens refer to.
+///
+/// This only lexes: Ruff's lexer defers some errors, such as bad number literals and dedents
+/// that match no outer block, to its parser, so those surface here as ordinary or invalid
+/// tokens rather than the specific `TokError` the old tokenizer reported.
 pub fn tokenize(text: &str) -> Result<(Vec<Token<'_>>, Config<'_>), TokError<'_>> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lexer = lex(text, Mode::Module);
-    let mut builder = TokenStreamBuilder::new(text, text.len() / 8);
+    // A long string literal is one token, so do not size the vectors by the input alone.
+    let mut builder = TokenStreamBuilder::new(text, (text.len() / 8).min(8192));
     loop {
         let kind = lexer.next_token();
         if builder.push(kind, lexer.current_range(), lexer.current_flags())? {
@@ -117,8 +123,8 @@ impl<'a> Lines<'a> {
     }
 
     /// Whether the current line is joined to the line before it by a line continuation, that is,
-    /// whether the line before is only whitespace and a backslash. LibCST's tokenizer ignores the
-    /// indentation of such a line, so it cannot represent an indent or dedent Ruff reports there.
+    /// whether the line before is only whitespace and a backslash. No CST node can own such a
+    /// line before a statement, so accepting it would drop it when generating code.
     fn joined_by_continuation(&self) -> bool {
         let Some(previous) = self.line.checked_sub(1) else {
             return false;
@@ -142,6 +148,9 @@ struct TokenStreamBuilder<'a> {
     at_line_start: bool,
     default_indent: Option<&'a str>,
     open_brackets: Vec<char>,
+    /// Whether each interpolated string still open is triple-quoted, innermost last. Ruff's
+    /// lexer reports an unclosed one only in its error list, and emits no end token for it.
+    open_strings: Vec<bool>,
 }
 
 impl<'a> TokenStreamBuilder<'a> {
@@ -156,6 +165,7 @@ impl<'a> TokenStreamBuilder<'a> {
             at_line_start: true,
             default_indent: None,
             open_brackets: Vec::new(),
+            open_strings: Vec::new(),
         };
         builder.states.push(RefCell::default());
         builder
@@ -180,10 +190,13 @@ impl<'a> TokenStreamBuilder<'a> {
         self.lines.advance_to(start);
         if matches!(r#type, TokType::Indent | TokType::Dedent) {
             if self.lines.joined_by_continuation() {
-                return Err(TokError::ContinuationBeforeIndentChange);
+                return Err(TokError::ContinuationBeforeStatement);
             }
         } else {
             if self.at_line_start && r#type != TokType::EndMarker {
+                if self.lines.joined_by_continuation() {
+                    return Err(TokError::ContinuationBeforeStatement);
+                }
                 self.check_indentation(start)?;
             }
             self.at_line_start = r#type == TokType::Newline;
@@ -201,6 +214,26 @@ impl<'a> TokenStreamBuilder<'a> {
             _ => None,
         };
         self.track_brackets(kind)?;
+        match r#type {
+            TokType::FStringStart | TokType::TStringStart => {
+                let start = &self.text[start..end];
+                self.open_strings
+                    .push(start.contains("'''") || start.contains("\"\"\""));
+            }
+            TokType::FStringEnd | TokType::TStringEnd => {
+                self.open_strings.pop();
+            }
+            TokType::EndMarker => {
+                if let Some(triple_quoted) = self.open_strings.last() {
+                    return Err(if *triple_quoted {
+                        TokError::UnterminatedTripleQuotedString
+                    } else {
+                        TokError::UnterminatedString
+                    });
+                }
+            }
+            _ => {}
+        }
 
         let whitespace_before = self.previous_whitespace();
         let whitespace_after = match r#type {
@@ -298,10 +331,6 @@ impl<'a> TokenStreamBuilder<'a> {
     /// Ruff counts a tab as fewer columns, so it accepts some mixes of tabs and spaces that CPython
     /// and LibCST reject, and the whitespace parser would rewrite their indentation.
     fn check_indentation(&self, start: usize) -> Result<(), TokError<'a>> {
-        if self.lines.joined_by_continuation() {
-            // LibCST's tokenizer ignores the indentation of a line joined by a continuation.
-            return Ok(());
-        }
         let indentation = &self.text[start - self.lines.byte_column()..start];
         let expected = self.indent_widths.last().copied().unwrap_or_default();
         if IndentWidth::of(indentation) == expected {
@@ -332,6 +361,11 @@ impl<'a> TokenStreamBuilder<'a> {
             .last_mut()
             .expect("should have the start-of-file state")
             .get_mut();
+        // Indents, dedents and the end of the file can share a state and a position.
+        if state.trivia_end == next_token_start && state.trivia_end > state.byte_offset {
+            state.plain_trivia &= next_token_type != TokType::Newline;
+            return;
+        }
         state.trivia_end = next_token_start;
         state.plain_trivia = next_token_type != TokType::Newline
             && self.text.as_bytes()[state.byte_offset..next_token_start]
@@ -431,6 +465,16 @@ mod tests {
         );
         assert_eq!(error("x = )\n"), TokError::UnmatchedClosingParen(')'));
         assert_eq!(error("x = $\n"), TokError::InvalidToken("$"));
+        // Ruff's lexer emits no end token for an unclosed interpolated string.
+        for unclosed in ["f\"abc", "f\"abc\n", "f\"{x", "t\"abc", "f\"{x}abc\n"] {
+            assert_eq!(
+                error(unclosed),
+                TokError::UnterminatedString,
+                "{unclosed:?}"
+            );
+        }
+        assert_eq!(error("f'''abc\n"), TokError::UnterminatedTripleQuotedString);
+        assert!(tokenize("\u{feff}x = 1\n").is_ok(), "a BOM should tokenize");
     }
 
     #[test]
@@ -468,11 +512,23 @@ mod tests {
     }
 
     #[test]
-    fn rejects_continuation_joining_an_indented_line() {
-        for joined in ["if x:\n    y\n\\\nz\n", "class C:\n\\\n    pass\n"] {
-            assert_eq!(error(joined), TokError::ContinuationBeforeIndentChange);
+    fn rejects_continuation_joining_a_statement() {
+        for joined in [
+            "if x:\n    y\n\\\nz\n",
+            "class C:\n\\\n    pass\n",
+            // At the same level too, where the line would otherwise be dropped silently.
+            "if a:\n  b\n  \\\n  c\n",
+            "a\n\\\nb\n",
+            "\\\na\n",
+            "if a:\n  b\n \t\\\n c\n",
+        ] {
+            assert_eq!(
+                error(joined),
+                TokError::ContinuationBeforeStatement,
+                "{joined:?}"
+            );
         }
-        // The continuation joins a blank or comment line, not the line that changes indentation.
+        // The continuation joins a blank or comment line, which an empty line can own.
         for unaffected in [
             "if x:\n    pass\n    \\\n\nz\n",
             "if x:\n    pass\n    \\\n    # c\nz\n",

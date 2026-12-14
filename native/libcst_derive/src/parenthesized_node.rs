@@ -60,6 +60,23 @@ fn impl_struct(ast: &DeriveInput, deflated: bool) -> TokenStream {
             }
         }
     });
+    // Only deflated nodes are built from a token stream, where a node can have arbitrarily
+    // many redundant parentheses.
+    let all_parens = deflated.then(|| {
+        quote! {
+            fn with_all_parens(
+                self,
+                mut left: Vec<#leftparen#generics>,
+                right: Vec<#rightparen#generics>,
+            ) -> Self {
+                left.extend(self.lpar);
+                let mut rpar = self.rpar;
+                rpar.extend(right);
+                #[allow(clippy::needless_update)]
+                Self { lpar: left, rpar, ..self }
+            }
+        }
+    });
     let gen = quote! {
         impl#generics #treyt#generics for #ident #generics {
             #accessors
@@ -71,6 +88,7 @@ fn impl_struct(ast: &DeriveInput, deflated: bool) -> TokenStream {
                 #[allow(clippy::needless_update)]
                 Self { lpar, rpar, ..self }
             }
+            #all_parens
         }
     };
     gen.into()
@@ -127,6 +145,19 @@ fn impl_enum(ast: &DeriveInput, e: &DataEnum, deflated: bool) -> TokenStream {
             }
         }
     });
+    let all_parens = deflated.then(|| {
+        quote! {
+            fn with_all_parens(
+                self,
+                left: Vec<#leftparen#generics>,
+                right: Vec<#rightparen#generics>,
+            ) -> Self {
+                match self {
+                    #(Self::#varnames(x) => Self::#varnames(x.with_all_parens(left, right)),)*
+                }
+            }
+        }
+    });
     let gen = quote! {
         impl#generics #treyt#generics for #ident #generics {
             #accessors
@@ -135,6 +166,7 @@ fn impl_enum(ast: &DeriveInput, e: &DataEnum, deflated: bool) -> TokenStream {
                     #(Self::#varnames(x) => Self::#varnames(x.with_parens(left, right)),)*
                 }
             }
+            #all_parens
         }
     };
     gen.into()
