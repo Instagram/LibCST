@@ -59,41 +59,52 @@ mod py_error {
     use pyo3::PyResult;
     use pyo3::Python;
     use ruff_source_file::LineIndex;
-    use ruff_text_size::TextSize;
 
     use super::ParserError;
 
-    /// The one-indexed line and zero-indexed character column of byte `offset` in `text`.
-    fn line_col(text: &str, offset: TextSize) -> (usize, usize) {
-        let position = LineIndex::from_source_text(text).line_column(offset, text);
-        (position.line.get(), position.column.to_zero_indexed())
+    /// The lines of `text` without their newlines, split the way `index` splits them, so that a
+    /// line it reports always has an entry here: empty text has one empty line, a trailing newline
+    /// leaves one after it, and a lone `\r` ends a line.
+    fn source_lines<'a>(index: &LineIndex, text: &'a str) -> Vec<&'a str> {
+        let starts = index.line_starts();
+        starts
+            .iter()
+            .enumerate()
+            .map(|(line, start)| {
+                let end = starts
+                    .get(line + 1)
+                    .map_or(text.len(), |end| end.to_usize());
+                text[start.to_usize()..end].trim_end_matches(['\r', '\n'])
+            })
+            .collect()
     }
 
     impl<'a> From<ParserError<'a>> for PyErr {
         fn from(e: ParserError) -> Self {
             Python::attach(|py| {
-                let lines = match &e {
+                let text = match &e {
                     ParserError::TokenizerError(_, text)
                     | ParserError::ParserError(_, text)
-                    | ParserError::UnsupportedSyntax { text, .. } => {
-                        text.lines().collect::<Vec<_>>()
+                    | ParserError::UnsupportedSyntax { text, .. } => *text,
+                    _ => "",
+                };
+                let index = LineIndex::from_source_text(text);
+                let lines = source_lines(&index, text);
+                // Lines are one-indexed and columns zero-indexed, as `ParserSyntaxError` expects.
+                let (line, col) = match &e {
+                    ParserError::ParserError(err, _) => {
+                        let position = index.line_column(err.location.start(), text);
+                        (position.line.get(), position.column.to_zero_indexed())
                     }
-                    _ => vec![""],
-                };
-                let (mut line, mut col) = match &e {
-                    ParserError::ParserError(err, text) => line_col(text, err.location.start()),
                     ParserError::UnsupportedSyntax { line, .. } => (*line, 0),
-                    _ => (0, 0),
+                    _ => (1, 0),
                 };
-                if line + 1 > lines.len() {
-                    line = lines.len() - 1;
-                    col = 0;
-                }
+                let line = line.clamp(1, lines.len());
                 match || -> PyResult<Bound<'_, PyAny>> {
                     let kwargs = [
                         ("message", e.to_string().into_pyobject(py)?.into_any()),
                         ("lines", lines.into_pyobject(py)?.into_any()),
-                        ("raw_line", (line + 1).into_pyobject(py)?.into_any()),
+                        ("raw_line", line.into_pyobject(py)?.into_any()),
                         ("raw_column", col.into_pyobject(py)?.into_any()),
                     ]
                     .into_py_dict(py)?;

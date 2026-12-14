@@ -120,8 +120,13 @@ pub fn prettify_error(err: ParserError, label: &str) -> std::string::String {
                 (e.location.start().to_usize(), e.location.end().to_usize());
             let start = start_offset - snippet_start;
             let end = end_offset - snippet_start;
+            // An empty range still needs a span to point at: the character it sits on, which
+            // may be several bytes, or one past the end of the snippet at the end of the file.
             let end = if start == end {
-                min(end + 1, snippet_end - snippet_start + 1)
+                match source.get(start..).and_then(|rest| rest.chars().next()) {
+                    Some(c) => end + c.len_utf8(),
+                    None => min(end + 1, source.len() + 1),
+                }
             } else {
                 end
             };
@@ -178,12 +183,13 @@ mod test {
 
     #[test]
     fn prettify_error_renders_ruff_errors() {
-        // Errors on the first line, at the end of the file, after a multi-byte character and on
-        // a later line.
+        // Errors on the first line, at the end of the file, after a multi-byte character, with
+        // an empty range on one, and on a later line.
         for src in [
             "x = )\n",
             "x = (",
             "\u{e9} = 1 +\n",
+            "x = \"\\N\u{e9}\"\n",
             "x = 1\ndef f(:\n    pass\n",
         ] {
             let err = parse_module(src, None).expect_err("should not parse");

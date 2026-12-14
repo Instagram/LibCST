@@ -7,7 +7,7 @@
 name = "libcst"
 version = "1.9.0"
 authors = ["LibCST Developers"]
-edition = "2018"
+edition = "2021"
 rust-version = "1.97"
 description = "A Python parser and Concrete Syntax Tree library."
 license = "MIT AND (MIT AND PSF-2.0)"
@@ -40,7 +40,8 @@ thiserror = "2.0.12"
 annotate-snippets = "0.12"
 memchr = "2.7.4"
 ruff_python_ast = "0.0.21"
-ruff_python_parser = "0.0.21"
+# `stacker` protects Ruff's own recursion, as `stacker` below protects the CST builder's.
+ruff_python_parser = { version = "0.0.21", features = ["stacker"] }
 ruff_source_file = "0.0.21"
 ruff_text_size = "0.0.21"
 stacker = "0.1.25"
