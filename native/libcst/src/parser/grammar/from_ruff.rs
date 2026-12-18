@@ -678,6 +678,11 @@ impl<'r, 'a> Builder<'r, 'a> {
                 }
             }
         }
+        // Ruff only rejects a try with neither except nor finally, so an else before a
+        // finally reaches here without a handler, which no Try can hold.
+        if s.handlers.is_empty() && !s.orelse.is_empty() {
+            return Err(UnsupportedSyntax::Unexpected("try else without an except"));
+        }
         let orelse = self.else_block(&s.orelse)?;
         let finalbody = if s.finalbody.is_empty() {
             None

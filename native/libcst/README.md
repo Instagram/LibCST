@@ -93,9 +93,8 @@ below. What parses differs in a few places:
   rejected or rewritten as it was before.
 * Ruff accepts newer syntax the old parser rejects, such as `tr"..."` t-strings, and
   the trailing comma in `except A,:` that CPython allows.
-* Ruff's parser also accepts a few invalid forms that CPython and the old parser
-  reject: `try` with `else` but no `except`, and `yield` as an operand without
-  parentheses, as in `yield , 3`.
+* Ruff's parser also accepts invalid forms that CPython and the old parser reject,
+  for example `yield` as an operand without parentheses, as in `yield , 3`.
 
 The Rust API changed with the parser, so this needs a breaking release of the crate:
 `tokenize` returns the `Config` its tokens refer to, `Token` holds a Ruff `TextRange`
