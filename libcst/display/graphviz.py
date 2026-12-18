@@ -61,9 +61,14 @@ def _create_node_graphviz(node: CSTNode) -> str:
     # pyre-ignore[16]: the existence of node.value is checked before usage
     if hasattr(node, "value") and isinstance(node.value, str):
         line_break = r"\n"
+        backslash = "\\"
+        escaped_backslash = r"\\"
         quote = '"'
         escaped_quote = r"\""
-        value = f"{line_break}<{node.value.replace(quote, escaped_quote)}>"
+        escaped_value = node.value.replace(backslash, escaped_backslash).replace(
+            quote, escaped_quote
+        )
+        value = f"{line_break}<{escaped_value}>"
         style = style + ', shape="box"'
     else:
         value = ""
