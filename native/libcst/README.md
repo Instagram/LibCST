@@ -11,8 +11,8 @@ Later on, the parser library might be packaged separately as
 
 ## Goals
 
-1. Adopt the CPython grammar definition as closely as possible to reduce maintenance
-   burden. This means using a PEG parser.
+1. Track CPython's grammar as closely as possible with Ruff's parser, to reduce
+   maintenance burden.
 2. Feature-parity with the pure-python LibCST parser: the API should be easy to use from
    Python, support parsing with a target version, bytes and strings as inputs, etc.
 3. [future] Performance. The aspirational goal is to be within 2x CPython performance,
@@ -24,19 +24,22 @@ Later on, the parser library might be packaged separately as
 ## Structure
 
 The extension is organized into two rust crates: `libcst_derive` contains some macros to
-facilitate various features of CST nodes, and `libcst` contains the `parser` itself
-(including the Python grammar), a `tokenizer` implementation by @bgw, and a very basic
-representation of CST `nodes`. Parsing is done by
-1. **tokenizing** the input utf-8 string (bytes are not supported at the Rust layer,
-   they are converted to utf-8 strings by the python wrapper)
-2. running the **PEG parser** on the tokenized input, which also captures certain anchor
-   tokens in the resulting syntax tree
-3. using the anchor tokens to **inflate** the syntax tree into a proper CST
+facilitate various features of CST nodes, and `libcst` contains the `parser` itself,
+a `tokenizer` adapter over Ruff's lexer, and a very basic representation of CST `nodes`.
+Parsing is done by
+1. parsing the input utf-8 string (bytes are not supported at the Rust layer, they are
+   converted to utf-8 strings by the python wrapper) with Ruff's parser
+   (`ruff_python_parser::parse_module`), which produces an AST and tokens
+2. turning Ruff's tokens into LibCST **tokens**, recording the whitespace between them
+   in a `Config`
+3. walking the AST and the tokens together to build a **deflated** CST: the CST without
+   whitespace, where nodes refer to anchor tokens instead
+4. using the anchor tokens to **inflate** the deflated CST into a proper CST
 
 These steps are wrapped into a high-level `parse_module` API
-[here](https://github.com/Instagram/LibCST/blob/main/native/libcst/src/lib.rs#L43),
-along with `parse_statement` and `parse_expression` functions which all just accept the
-input string and an optional encoding.
+[here](https://github.com/Instagram/LibCST/blob/main/native/libcst/src/lib.rs),
+along with `parse_statement` and `parse_expression` functions. Only `parse_module` also
+accepts an optional encoding.
 
 These Rust functions are exposed to Python
 [here](https://github.com/Instagram/LibCST/blob/main/native/libcst/src/py.rs) using the
@@ -63,24 +66,43 @@ All CST nodes are marked with the `#[cst_node]` proc macro, which duplicates the
    - whitespace fields are contained here, but `TokenRef`s aren't
    - `IntoPy` is implemented for it (assuming the `py` crate feature is enabled), which contains code to translate `Foo` back into a Python object; hence, the fields on `Foo` match the Python CST node implementations (barring fields marked with `#[skip_py]`)
 
-### Grammar
+### Building the CST
 
-The grammar is mostly a straightforward translation from the [CPython
-grammar](https://github.com/python/cpython/blob/main/Grammar/python.gram), with some
-exceptions:
+Ruff's AST decides the structure of the CST. The builder in
+`parser/grammar/from_ruff.rs` walks the AST together with the token stream, which
+supplies every keyword, operator, bracket and comma the CST refers to, and assembles
+nodes with the `make_*` constructors in `parser/grammar.rs`. Parentheses that Ruff's
+AST drops are recovered from token positions. The builder and the tokenizer work only
+with references into the input: the output nodes don't own any strings, but refer to
+slices of the original input (hence the `'r, 'a` lifetime parameters on almost all
+nodes).
 
-* The output of grammar rules are deflated CST nodes that capture the AST plus
-  additional anchor token references used for whitespace parsing later on.
-* Rules in the grammar must be strongly typed, as enforced by the Rust compiler. The
-  CPython grammar rules are a bit more loosely-typed in comparison.
-* Some features in the CPython peg parser are not supported by rust-peg: keywords,
-  mutually recursive rules, special `invalid_` rules, the `~` operator, terminating the
-  parser early.
+For code both parsers accept, the CST is unchanged, apart from the continuation lines
+below. What parses differs in a few places:
 
-The PEG parser is run on a `Vec` of `Token`s (more precisely `&'input Vec<Token<'a>>`),
-and tries its best to avoid allocating any strings, working only with references. As
-such, the output nodes don't own any strings, but refer to slices of the original input
-(hence the `'input, 'a` lifetime parameters on almost all nodes).
+* Ruff rejects some invalid code the old parser accepted, for example bytes mixed with
+  `str` literals, non-ASCII bytes literals, unknown `\N{...}` names, `except` mixed
+  with `except*`, and a bare generator expression in an f-string field.
+* A line that holds only a line continuation, directly before a statement, is an
+  error. CPython accepts one and the old parser dropped it, because no CST node can
+  own such a line; rejecting it keeps a successful parse round-tripping. A continuation
+  that joins a blank or comment line is fine, as is one inside a statement.
+* Mixed tabs and spaces are checked with CPython's column widths, and nesting is
+  limited to 99 levels, as in the old parser. Indentation that is deeper than the
+  enclosing level without extending it, or that differs after a form feed, is still
+  rejected or rewritten as it was before.
+* Ruff accepts newer syntax the old parser rejects, such as `tr"..."` t-strings, and
+  the trailing comma in `except A,:` that CPython allows.
+* Ruff's parser also accepts invalid forms that CPython and the old parser reject,
+  for example `yield` as an operand without parentheses, as in `yield , 3`.
+
+The Rust API changed with the parser, so this needs a breaking release of the crate:
+`tokenize` returns the `Config` its tokens refer to, `Token` holds a Ruff `TextRange`
+and opaque whitespace state ids instead of positions and shared states, `Config` cannot
+be constructed by callers, `parse_tokens_without_whitespace` and the `trace` feature
+are gone, and the error enums have new variants and payloads. `tokenize` also only
+lexes, so errors Ruff defers to its parser are not reported as the specific `TokError`
+the old tokenizer used.
 
 ### Whitespace parsing
 
@@ -90,8 +112,9 @@ parsing out the relevant whitespace from the anchor tokens to produce an "inflat
 config object which contains global information required for certain aspects of
 whitespace parsing, like the default indentation.
 
-Inflation consumes the deflated node, while mutating the tokens referenced by it. This
-is important to make sure whitespace is only ever assigned to at most one CST node. The
+Inflation consumes the deflated node, while mutating the whitespace states its tokens
+refer to. This is important to make sure whitespace is only ever assigned to at most one
+CST node. The
 `Inflate` trait implementation needs to ensure that all whitespace is assigned to a CST
 node; this is generally verified using roundtrip tests (i.e. parsing code and then
 generating it back to then assert the original and generated are byte-by-byte equal).
@@ -113,7 +136,8 @@ cd native
 cargo test
 ```
 
-These include unit and roundtrip tests.
+These include unit tests, roundtrip tests, and a parity test that checks the CST
+against the last PEG-based release.
 
 Additionally, some benchmarks can be run on x86-based architectures using `cargo bench`.
 
