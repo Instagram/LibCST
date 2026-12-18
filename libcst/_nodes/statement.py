@@ -1750,9 +1750,17 @@ class AnnAssign(BaseSmallStatement):
     semicolon: Union[Semicolon, MaybeSentinel] = MaybeSentinel.DEFAULT
 
     def _validate(self) -> None:
-        if self.value is None and isinstance(self.equal, AssignEqual):
+        if not isinstance(self.equal, AssignEqual):
+            return
+        if self.value is None:
             raise CSTValidationError(
                 "Must have a value when specifying an AssignEqual."
+            )
+        if isinstance(
+            self.equal.whitespace_before, ParenthesizedWhitespace
+        ) or isinstance(self.equal.whitespace_after, ParenthesizedWhitespace):
+            raise CSTValidationError(
+                "Cannot have an unescaped newline around '=' in an annotated assignment."
             )
 
     def _visit_and_replace_children(self, visitor: CSTVisitorT) -> "AnnAssign":

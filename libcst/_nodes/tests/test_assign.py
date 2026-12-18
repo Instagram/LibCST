@@ -302,6 +302,28 @@ class AnnAssignTest(CSTNodeTest):
                 ),
                 "expected_re": "Must have a value when specifying an AssignEqual.",
             },
+            {
+                "get_node": lambda: cst.AnnAssign(
+                    target=cst.Name("foo"),
+                    annotation=cst.Annotation(cst.Name("str")),
+                    equal=cst.AssignEqual(
+                        whitespace_before=cst.ParenthesizedWhitespace()
+                    ),
+                    value=cst.Name("bar"),
+                ),
+                "expected_re": "unescaped newline",
+            },
+            {
+                "get_node": lambda: cst.AnnAssign(
+                    target=cst.Name("foo"),
+                    annotation=cst.Annotation(cst.Name("str")),
+                    equal=cst.AssignEqual(
+                        whitespace_after=cst.ParenthesizedWhitespace()
+                    ),
+                    value=cst.Name("bar"),
+                ),
+                "expected_re": "unescaped newline",
+            },
         )
     )
     def test_invalid(self, **kwargs: Any) -> None:
