@@ -139,6 +139,19 @@ def _default_config() -> Dict[str, Any]:
 CONFIG_FILE_NAME = ".libcst.codemod.yaml"
 
 
+def _resolve_formatter(formatter: List[str]) -> List[str]:
+    # Resolve the formatter to an absolute path when it is on PATH. When it isn't,
+    # the configured value is returned unchanged: os.path.abspath() resolves a bare
+    # program name against the current directory, which would run an executable of
+    # that name from the tree being codemodded.
+    if not formatter:
+        return formatter
+    exe = shutil.which(formatter[0])
+    if exe is None:
+        return formatter
+    return [os.path.abspath(exe), *formatter[1:]]
+
+
 def _find_and_load_config(proc_name: str) -> Dict[str, Any]:
     # Initialize with some sane defaults.
     config = _default_config()
@@ -202,9 +215,7 @@ def _find_and_load_config(proc_name: str) -> Dict[str, Any]:
         )
 
     # Make sure that the formatter is findable.
-    if config["formatter"]:
-        exe = shutil.which(config["formatter"][0]) or config["formatter"][0]
-        config["formatter"] = [os.path.abspath(exe), *config["formatter"][1:]]
+    config["formatter"] = _resolve_formatter(config["formatter"])
 
     return config
 

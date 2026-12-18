@@ -1,9 +1,10 @@
 import contextlib
 import os
+import platform
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Dict, Generator
-from unittest import TestCase
+from unittest import skipIf, TestCase
 
 from libcst import BaseExpression, Call, matchers as m, Name
 from libcst.codemod import (
@@ -13,6 +14,7 @@ from libcst.codemod import (
     VisitorBasedCodemodCommand,
 )
 from libcst.codemod.visitors import AddImportsVisitor
+from libcst.tool import _find_and_load_config, CONFIG_FILE_NAME
 
 
 class PrintToPPrintCommand(VisitorBasedCodemodCommand):
@@ -90,3 +92,20 @@ class ToolE2ETest(TestCase):
                     other.read_text(),
                     "import found in other.py",
                 )
+
+    @skipIf(
+        platform.system() == "Windows",
+        "Windows resolves the current directory as part of PATH",
+    )
+    def test_formatter_is_not_resolved_from_cwd(self) -> None:
+        with temp_workspace() as tmp:
+            # An executable named like the configured formatter, planted in the
+            # tree being codemodded. It is not on PATH.
+            planted = tmp / "libcst-test-absent-formatter"
+            planted.write_text("#!/bin/sh\nexit 0\n")
+            planted.chmod(0o755)
+            (tmp / CONFIG_FILE_NAME).write_text(f'formatter: ["{planted.name}", "-"]\n')
+
+            config = _find_and_load_config("libcst.tool")
+
+            self.assertEqual([planted.name, "-"], config["formatter"])
