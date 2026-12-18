@@ -29,7 +29,7 @@ pub mod py;
 
 /// Tokenizes `text` with Ruff's lexer. The tokens' whitespace states live in the returned
 /// `Config`.
-pub fn tokenize(text: &str) -> Result<(Vec<Token>, Config)> {
+pub fn tokenize(text: &str) -> Result<'_, (Vec<Token<'_>>, Config<'_>)> {
     tokenizer::tokenize(text).map_err(|err| ParserError::TokenizerError(err, text))
 }
 
@@ -60,7 +60,7 @@ pub fn with_deflated_module<'a, R>(
     Ok(f(module, &config))
 }
 
-pub fn parse_statement(text: &str) -> Result<Statement> {
+pub fn parse_statement(text: &str) -> Result<'_, Statement<'_>> {
     let text = strip_bom(text);
     let parsed = parse_with_ruff(text)?;
     let (tokvec, config) = tokens_of(text, &parsed)?;
@@ -70,7 +70,7 @@ pub fn parse_statement(text: &str) -> Result<Statement> {
     Ok(statement.inflate(&config)?)
 }
 
-pub fn parse_expression(text: &str) -> Result<Expression> {
+pub fn parse_expression(text: &str) -> Result<'_, Expression<'_>> {
     let text = strip_bom(text);
     let parsed = parse_with_ruff(text)?;
     let (tokvec, config) = tokens_of(text, &parsed)?;
@@ -187,6 +187,25 @@ mod test {
     }
 
     #[test]
+    fn test_continuation_before_trailing_comment_roundtrip() {
+        for src in [
+            "if x:\n    y\n    \\\n# tail",
+            "if x:\n    y\n\\\n# tail",
+            "if x:\n    if y:\n        z\n    \\\n# tail",
+        ] {
+            let m = parse_module(src, None)
+                .unwrap_or_else(|e| panic!("'{}' doesn't parse: {}", src, e));
+            let mut state = CodegenState {
+                default_indent: m.default_indent,
+                default_newline: m.default_newline,
+                ..Default::default()
+            };
+            m.codegen(&mut state);
+            assert_eq!(state.to_string(), src);
+        }
+    }
+
+    #[test]
     fn prettify_error_renders_ruff_errors() {
         // Errors on the first line, at the end of the file, after a multi-byte character, with
         // an empty range on one, and on a later line.
@@ -242,10 +261,7 @@ mod test {
         };
         build(&format!("if a: pass\n{}", "elif a: pass\n".repeat(2000)));
         build(&format!("import a{}\n", ".a".repeat(5000)));
-        build(&format!(
-            "f'{}'",
-            format!("{}{{a}}{}", "{a:".repeat(200), "}".repeat(200))
-        ));
+        build(&format!("f'{}{{a}}{}'", "{a:".repeat(200), "}".repeat(200)));
         build(&format!("x = {}a{}\n", "(".repeat(2000), ")".repeat(2000)));
     }
 

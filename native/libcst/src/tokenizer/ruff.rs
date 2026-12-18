@@ -188,11 +188,11 @@ impl<'a> TokenStreamBuilder<'a> {
         };
         self.end_trivia(start, r#type);
         self.lines.advance_to(start);
-        if matches!(r#type, TokType::Indent | TokType::Dedent) {
+        if r#type == TokType::Indent {
             if self.lines.joined_by_continuation() {
                 return Err(TokError::ContinuationBeforeStatement);
             }
-        } else {
+        } else if r#type != TokType::Dedent {
             if self.at_line_start && r#type != TokType::EndMarker {
                 if self.lines.joined_by_continuation() {
                     return Err(TokError::ContinuationBeforeStatement);
@@ -533,6 +533,9 @@ mod tests {
             "if x:\n    pass\n    \\\n\nz\n",
             "if x:\n    pass\n    \\\n    # c\nz\n",
             "if x:\n    pass\n    # c \\\nz\n",
+            "if x:\n    y\n    \\\n# tail",
+            "if x:\n    y\n\\\n# tail",
+            "if x:\n    if y:\n        z\n    \\\n# tail",
         ] {
             assert!(
                 tokenize(unaffected).is_ok(),

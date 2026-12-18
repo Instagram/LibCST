@@ -172,6 +172,9 @@ fn compound_statements() {
         "def f[T: int, *Ts, **P](a, /, b: int = 1, *args: *Ts, c, **kw) -> T:\n    return a\n",
         "class C[T = int]: pass\n",
         "if x:\n    # comment\n    y\n\n# trailing\n",
+        "if x:\n    y\n    \\\n# tail",
+        "if x:\n    y\n\\\n# tail",
+        "if x:\n    if y:\n        z\n    \\\n# tail",
     ] {
         assert_same_as_upstream(src);
     }

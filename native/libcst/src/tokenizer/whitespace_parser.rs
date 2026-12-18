@@ -458,7 +458,7 @@ mod tests {
         Ok(())
     }
 
-    fn _parse_simple_whitespace(src: &str) -> Result<SimpleWhitespace> {
+    fn _parse_simple_whitespace(src: &str) -> Result<'_, SimpleWhitespace<'_>> {
         let (_, config) = tokenize(src)?;
         let mut state = Default::default();
         Ok(parse_simple_whitespace(&config, &mut state)?)
@@ -498,7 +498,7 @@ mod tests {
         Ok(())
     }
 
-    fn _parse_comment(src: &str) -> Result<Option<Comment>> {
+    fn _parse_comment(src: &str) -> Result<'_, Option<Comment<'_>>> {
         let (_, config) = tokenize(src)?;
         let mut state = Default::default();
         Ok(parse_comment(&config, &mut state)?)

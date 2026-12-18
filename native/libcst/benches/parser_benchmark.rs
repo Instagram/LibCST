@@ -4,13 +4,13 @@
 // LICENSE file in the root directory of this source tree
 
 use std::{
+    hint::black_box,
     path::{Component, PathBuf},
     time::{Duration, Instant},
 };
 
 use criterion::{
-    black_box, criterion_group, criterion_main, measurement::Measurement, BenchmarkId, Criterion,
-    Throughput,
+    criterion_group, criterion_main, measurement::Measurement, BenchmarkId, Criterion, Throughput,
 };
 use itertools::Itertools;
 use rayon::prelude::*;
@@ -30,7 +30,7 @@ fn load_all_fixtures_vec() -> Vec<String> {
         .components()
         .skip(1)
         .chain(
-            vec!["tests".as_ref(), "fixtures".as_ref()]
+            ["tests".as_ref(), "fixtures".as_ref()]
                 .into_iter()
                 .map(Component::Normal),
         )
@@ -38,10 +38,9 @@ fn load_all_fixtures_vec() -> Vec<String> {
 
     path.read_dir()
         .expect("read_dir")
-        .into_iter()
         .map(|file| {
             let path = file.unwrap().path();
-            std::fs::read_to_string(&path).expect("reading_file")
+            std::fs::read_to_string(path).expect("reading_file")
         })
         .collect()
 }
@@ -50,7 +49,7 @@ fn load_all_fixtures() -> String {
     load_all_fixtures_vec().join(NEWLINE)
 }
 
-pub fn inflate_benchmarks<T: Measurement>(c: &mut Criterion<T>) {
+pub fn inflate_benchmarks<T: Measurement<Value = Duration>>(c: &mut Criterion<T>) {
     let fixture = load_all_fixtures();
     let mut group = c.benchmark_group("inflate");
     group.bench_function("all", |b| {
@@ -60,8 +59,10 @@ pub fn inflate_benchmarks<T: Measurement>(c: &mut Criterion<T>) {
             for _ in 0..iters {
                 total += with_deflated_module(fixture.as_str(), None, |m, config| {
                     let start = Instant::now();
-                    black_box(m.inflate(config));
-                    start.elapsed()
+                    let inflated = black_box(m.inflate(config));
+                    let elapsed = start.elapsed();
+                    inflated.expect("inflate failed");
+                    elapsed
                 })
                 .expect("parse failed");
             }
@@ -140,7 +141,7 @@ pub fn parse_into_cst_multithreaded_benchmarks<T: Measurement + std::marker::Syn
                     b.iter_with_large_drop(|| {
                         expanded_fixtures
                             .par_iter()
-                            .map(|contents| black_box(parse_module(&contents, None)))
+                            .map(|contents| black_box(parse_module(contents, None)))
                             .collect::<Vec<_>>()
                     });
                 });
