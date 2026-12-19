@@ -77,6 +77,28 @@ class DeepReplaceTest(UnitTest):
         )
         self.assertEqual(new_module.code, dedent(new_code))
 
+    def test_deep_replace_integer_argument(self) -> None:
+        # Regression test for https://github.com/Instagram/LibCST/issues/965.
+        # Replacing a child whose concrete type differs from ``self`` must
+        # type-check, and the result must keep the receiver's type (here, the
+        # module) while producing the updated source.
+        old_code = """
+            func(1)
+        """
+        new_code = """
+            func(2)
+        """
+
+        module = cst.parse_module(dedent(old_code))
+        expr = cst.ensure_type(
+            cst.ensure_type(module.body[0], cst.SimpleStatementLine).body[0], cst.Expr
+        )
+        call = cst.ensure_type(expr.value, cst.Call)
+        integer = cst.ensure_type(call.args[0].value, cst.Integer)
+        new_module = module.deep_replace(integer, cst.Integer(value="2"))
+        self.assertIsInstance(new_module, cst.Module)
+        self.assertEqual(new_module.code, dedent(new_code))
+
     def test_deep_remove_complex(self) -> None:
         old_code = """
             def a():
