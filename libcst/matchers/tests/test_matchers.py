@@ -217,7 +217,7 @@ class MatchersMatcherTest(UnitTest):
                 m.TypeOf(m.Name, m.SimpleString)(value="'foo'"),
             )
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError):
             # pyre-ignore
             m.TypeOf(cst.Float)(value=1.0) | cst.Name
 
