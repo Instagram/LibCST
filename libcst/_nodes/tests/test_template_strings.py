@@ -161,6 +161,102 @@ class TemplatedStringTest(CSTNodeTest):
 
     @data_provider(
         (
+            # Two adjacent t-strings
+            (
+                cst.ConcatenatedString(
+                    left=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    right=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("b"),),
+                    ),
+                ),
+                't"a"t"b"',
+                True,
+            ),
+            # Two adjacent t-strings with whitespace
+            (
+                cst.ConcatenatedString(
+                    left=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    whitespace_between=cst.SimpleWhitespace(" "),
+                    right=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("b"),),
+                    ),
+                ),
+                't"a" t"b"',
+                True,
+            ),
+            # Three adjacent t-strings
+            (
+                cst.ConcatenatedString(
+                    left=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    right=cst.ConcatenatedString(
+                        left=cst.TemplatedString(
+                            parts=(cst.TemplatedStringText("b"),),
+                        ),
+                        right=cst.TemplatedString(
+                            parts=(cst.TemplatedStringText("c"),),
+                        ),
+                    ),
+                ),
+                't"a"t"b"t"c"',
+                True,
+            ),
+            # T-strings with interpolation
+            (
+                cst.ConcatenatedString(
+                    left=cst.TemplatedString(
+                        parts=(
+                            cst.TemplatedStringText("hello "),
+                            cst.TemplatedStringExpression(
+                                expression=cst.Name("name"),
+                            ),
+                        ),
+                    ),
+                    whitespace_between=cst.SimpleWhitespace(" "),
+                    right=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText(" world"),),
+                    ),
+                ),
+                't"hello {name}" t" world"',
+                True,
+            ),
+            # Parenthesized t-string concatenation
+            (
+                cst.ConcatenatedString(
+                    lpar=(cst.LeftParen(),),
+                    left=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    whitespace_between=cst.SimpleWhitespace(" "),
+                    right=cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("b"),),
+                    ),
+                    rpar=(cst.RightParen(),),
+                ),
+                '(t"a" t"b")',
+                True,
+            ),
+        )
+    )
+    def test_valid_concatenation(
+        self,
+        node: cst.CSTNode,
+        code: str,
+        check_parsing: bool,
+        position: Optional[CodeRange] = None,
+    ) -> None:
+        if check_parsing:
+            self.validate_node(node, code, parse_expression, expected_position=position)
+        else:
+            self.validate_node(node, code, expected_position=position)
+
+    @data_provider(
+        (
             (
                 lambda: cst.TemplatedString(
                     parts=(cst.TemplatedStringText("foo"),),
@@ -174,6 +270,66 @@ class TemplatedStringTest(CSTNodeTest):
                     rpar=(cst.RightParen(),),
                 ),
                 "right paren without left paren",
+            ),
+            # Cannot concatenate t-string with ordinary string
+            (
+                lambda: cst.ConcatenatedString(
+                    cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    cst.SimpleString('"b"'),
+                ),
+                "Cannot concatenate t-string and non-t-string",
+            ),
+            # Cannot concatenate ordinary string with t-string
+            (
+                lambda: cst.ConcatenatedString(
+                    cst.SimpleString('"a"'),
+                    cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("b"),),
+                    ),
+                ),
+                "Cannot concatenate t-string and non-t-string",
+            ),
+            # Cannot concatenate t-string with f-string
+            (
+                lambda: cst.ConcatenatedString(
+                    cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    cst.FormattedString(parts=(cst.FormattedStringText("b"),)),
+                ),
+                "Cannot concatenate t-string and non-t-string",
+            ),
+            # Cannot concatenate f-string with t-string
+            (
+                lambda: cst.ConcatenatedString(
+                    cst.FormattedString(parts=(cst.FormattedStringText("a"),)),
+                    cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("b"),),
+                    ),
+                ),
+                "Cannot concatenate t-string and non-t-string",
+            ),
+            # Cannot concatenate t-string with bytes
+            (
+                lambda: cst.ConcatenatedString(
+                    cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("a"),),
+                    ),
+                    cst.SimpleString('b"b"'),
+                ),
+                "Cannot concatenate string and bytes",
+            ),
+            # Cannot concatenate bytes with t-string
+            (
+                lambda: cst.ConcatenatedString(
+                    cst.SimpleString('b"a"'),
+                    cst.TemplatedString(
+                        parts=(cst.TemplatedStringText("b"),),
+                    ),
+                ),
+                "Cannot concatenate string and bytes",
             ),
         )
     )

@@ -56,3 +56,7 @@ t"<p>HTML is code {too}</p>"
 t"value={value!r}"
 t"This wrinkles my brain {value:.{precision}f}"
 _ = t"everything" + t" is {tstrings}"
+
+t"hello " t"world"
+t"a" t"b" t"c"
+t"with {interpolation}" t" and text"
