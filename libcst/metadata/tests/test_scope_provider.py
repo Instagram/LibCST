@@ -2237,3 +2237,77 @@ class ScopeProviderTest(UnitTest):
         f_scope = scopes[inner_in_func_body]
         self.assertIn(inner_in_func_body.value, f_scope.accesses)
         self.assertEqual(list(f_scope.accesses)[0].referents, set())
+
+    def test_generic_function_defaults_and_decorators(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+                T = 1
+                @decorator(T)
+                def f[T](x: T, y: T = T, *, z=lambda: T) -> T: ...
+            """
+        )
+        f = ensure_type(m.body[1], cst.FunctionDef)
+        assert f.type_parameters
+        type_var = ensure_type(f.type_parameters.params[0].param, cst.TypeVar)
+        x, y = f.params.params
+        z = f.params.kwonly_params[0]
+        z_lambda = ensure_type(z.default, cst.Lambda)
+        decorator = ensure_type(f.decorators[0].decorator, cst.Call)
+
+        # Decorators and defaults are evaluated outside of the annotation scope.
+        global_scope = scopes[m]
+        self.assertIsInstance(global_scope, GlobalScope)
+        for node in (decorator, decorator.args[0].value, y.default, z_lambda):
+            assert node is not None
+            self.assertIs(scopes[node], global_scope)
+
+        global_assignments = list(global_scope["T"])
+        self.assertEqual(len(global_assignments), 1)
+        self.assertEqual(
+            {ref.node for ref in global_assignments[0].references},
+            {decorator.args[0].value, y.default, z_lambda.body},
+        )
+
+        # Annotations can still refer to the type parameters.
+        assert x.annotation and y.annotation and f.returns
+        type_var_assignments = list(scopes[type_var]["T"])
+        self.assertEqual(len(type_var_assignments), 1)
+        self.assertEqual(
+            {ref.node for ref in type_var_assignments[0].references},
+            {
+                x.annotation.annotation,
+                y.annotation.annotation,
+                f.returns.annotation,
+            },
+        )
+
+    def test_generic_method_defaults_and_decorators(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+                class C[T]:
+                    T = 1
+                    @decorator(T)
+                    def f[T](self, x=T): ...
+            """
+        )
+        cls = ensure_type(m.body[0], cst.ClassDef)
+        f = ensure_type(cls.body.body[1], cst.FunctionDef)
+        decorator = ensure_type(f.decorators[0].decorator, cst.Call)
+        default = f.params.params[1].default
+        assert default is not None
+        for node in (decorator.args[0].value, default):
+            self.assertIsInstance(scopes[node], ClassScope)
+
+    def test_lambda_default_in_annotation_scope(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+                T = 1
+                type A[T] = lambda x=T: x
+            """
+        )
+        alias = ensure_type(
+            ensure_type(m.body[1], cst.SimpleStatementLine).body[0], cst.TypeAlias
+        )
+        default = ensure_type(alias.value, cst.Lambda).params.params[0].default
+        assert default is not None
+        self.assertIsInstance(scopes[default], AnnotationScope)
