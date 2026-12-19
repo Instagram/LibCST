@@ -1220,10 +1220,10 @@ class ConcatenatedString(BaseString):
     """
 
     #: String on the left of the concatenation.
-    left: Union[SimpleString, FormattedString]
+    left: Union[SimpleString, FormattedString, TemplatedString]
 
     #: String on the right of the concatenation.
-    right: Union[SimpleString, FormattedString, "ConcatenatedString"]
+    right: Union[SimpleString, FormattedString, TemplatedString, "ConcatenatedString"]
 
     lpar: Sequence[LeftParen] = ()
     #: Sequence of parenthesis for precidence dictation.
@@ -1256,7 +1256,7 @@ class ConcatenatedString(BaseString):
             rightbytes = "b" in right.left.prefix
         elif isinstance(right, SimpleString):
             rightbytes = "b" in right.prefix
-        elif isinstance(right, FormattedString):
+        elif isinstance(right, (FormattedString, TemplatedString)):
             rightbytes = "b" in right.prefix
         else:
             raise CSTLogicError("Logic error!")
