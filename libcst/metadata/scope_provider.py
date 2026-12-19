@@ -6,6 +6,7 @@
 
 import abc
 import builtins
+import unicodedata
 from collections import defaultdict
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ from typing import (
     Set,
     Tuple,
     Type,
+    TypeVar,
     Union,
 )
 
@@ -56,6 +58,40 @@ _ASSIGNMENT_LIKE_NODES = (
     cst.TypeVarTuple,
     cst.ParamSpec,
 )
+
+_V = TypeVar("_V")
+
+
+def _normalize_name(name: str) -> str:
+    # Python compares identifiers after NFKC normalization, so ``\u00aa`` and
+    # ``a`` are the same name. See
+    # https://docs.python.org/3/reference/lexical_analysis.html#identifiers
+    return name if name.isascii() else unicodedata.normalize("NFKC", name)
+
+
+class _NameDict(Dict[str, _V]):
+    """
+    A dict keyed by identifier, comparing keys the way Python compares
+    identifiers.
+    """
+
+    def __getitem__(self, name: str) -> _V:
+        return super().__getitem__(_normalize_name(name))
+
+    def __setitem__(self, name: str, value: _V) -> None:
+        super().__setitem__(_normalize_name(name), value)
+
+    def __contains__(self, name: object) -> bool:
+        return isinstance(name, str) and super().__contains__(_normalize_name(name))
+
+
+class _NameSetDict(_NameDict[Set[_V]]):
+    """A :class:`_NameDict` that creates an empty set for a missing name."""
+
+    def __missing__(self, name: str) -> Set[_V]:
+        value: Set[_V] = set()
+        self[name] = value
+        return value
 
 
 @add_slots
@@ -397,9 +433,9 @@ class Scope(abc.ABC):
         super().__init__()
         self.parent = parent
         self.globals = parent.globals
-        self._assignments = defaultdict(set)
+        self._assignments = _NameSetDict()
         self._assignment_count = 0
-        self._accesses_by_name = defaultdict(set)
+        self._accesses_by_name = _NameSetDict()
         self._accesses_by_node = defaultdict(set)
         self._name_prefix = ""
 
@@ -675,7 +711,7 @@ class LocalScope(Scope, abc.ABC):
         super().__init__(parent)
         self.name = name
         self.node = node
-        self._scope_overwrites = {}
+        self._scope_overwrites = _NameDict()
         # pyre-fixme[4]: Attribute `_name_prefix` of class `LocalScope` has type `str` but no type is specified.
         self._name_prefix = self._make_name_prefix()
 
