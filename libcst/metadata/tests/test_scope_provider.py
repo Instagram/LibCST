@@ -1821,6 +1821,42 @@ class ScopeProviderTest(UnitTest):
                     ),
                 )
 
+    def test_identifiers_are_nfkc_normalized(self) -> None:
+        # "\u00aa" (FEMININE ORDINAL INDICATOR) is "a" after NFKC normalization
+        m, scopes = get_scope_metadata_provider(
+            """
+            class \u00aa: ...
+            def f() -> a: ...
+            """
+        )
+        global_scope = scopes[m]
+        self.assertIn("a", global_scope)
+        self.assertIn("\u00aa", global_scope)
+        self.assertEqual(global_scope["a"], global_scope["\u00aa"])
+        (assignment,) = global_scope["a"]
+        cls = ensure_type(m.body[0], cst.ClassDef)
+        self.assertIs(ensure_type(assignment, Assignment).node, cls)
+        f = ensure_type(m.body[1], cst.FunctionDef)
+        assert f.returns is not None
+        self.assertEqual(
+            {access.node for access in assignment.references},
+            {f.returns.annotation},
+        )
+        self.assertEqual(len(global_scope.accesses["\u00aa"]), 1)
+
+    def test_global_statement_is_nfkc_normalized(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+            def f():
+                global \u00aa
+                a = 1
+            """
+        )
+        global_scope = scopes[m]
+        self.assertIn("a", global_scope)
+        f = ensure_type(m.body[0], cst.FunctionDef)
+        self.assertNotIn("a", scopes[f.body.body[1]].assignments)
+
     def test_walrus_accesses(self) -> None:
         if sys.version_info < (3, 8):
             self.skipTest("This python version doesn't support :=")
