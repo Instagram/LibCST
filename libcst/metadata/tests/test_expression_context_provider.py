@@ -412,6 +412,36 @@ class ExpressionContextProviderTest(UnitTest):
             )
         )
 
+    def test_match_captures(self) -> None:
+        code = """
+        match subject:
+            case [first, *rest] if enabled:
+                pass
+            case {"key": value, **others}:
+                pass
+            case Point(x=px, y=0) | (1 as px):
+                pass
+        """
+        wrapper = MetadataWrapper(parse_module(dedent(code)))
+        wrapper.visit(
+            DependentVisitor(
+                test=self,
+                name_to_context={
+                    "subject": ExpressionContext.LOAD,
+                    "enabled": ExpressionContext.LOAD,
+                    "first": ExpressionContext.STORE,
+                    "rest": ExpressionContext.STORE,
+                    "value": ExpressionContext.STORE,
+                    "others": ExpressionContext.STORE,
+                    "Point": ExpressionContext.LOAD,
+                    # keyword patterns name an attribute, not a variable
+                    "x": None,
+                    "y": None,
+                    "px": ExpressionContext.STORE,
+                },
+            )
+        )
+
     def test_walrus(self) -> None:
         code = """
         if x := y:

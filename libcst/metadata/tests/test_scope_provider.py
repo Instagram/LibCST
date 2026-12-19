@@ -1821,6 +1821,52 @@ class ScopeProviderTest(UnitTest):
                     ),
                 )
 
+    @data_provider(
+        {
+            "capture": {"pattern": "x"},
+            "star": {"pattern": "[*x]"},
+            "mapping_rest": {"pattern": "{**x}"},
+            "as": {"pattern": "1 as x"},
+            "keyword": {"pattern": "C(a=x)"},
+        }
+    )
+    def test_match_captures_are_assignments(self, pattern: str) -> None:
+        m, scopes = get_scope_metadata_provider(
+            f"""
+            x = 0
+            a = 0
+            def f(v):
+                match v:
+                    case {pattern} if x:
+                        x
+            """
+        )
+        global_scope = scopes[m]
+        for name in ("x", "a"):
+            (global_assignment,) = global_scope[name]
+            self.assertEqual(len(global_assignment.references), 0, name)
+
+        f = ensure_type(m.body[2], cst.FunctionDef)
+        match = ensure_type(f.body.body[0], cst.Match)
+        f_scope = scopes[match]
+        self.assertIsInstance(f_scope, FunctionScope)
+        self.assertNotIn("a", f_scope.assignments)
+        (capture,) = f_scope.assignments["x"]
+        # the access in the guard and the one in the body
+        self.assertEqual(len(capture.references), 2)
+
+    def test_match_wildcards_are_not_assignments(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+            match v:
+                case [_, *_]:
+                    pass
+                case _:
+                    pass
+            """
+        )
+        self.assertNotIn("_", scopes[m].assignments)
+
     def test_walrus_accesses(self) -> None:
         if sys.version_info < (3, 8):
             self.skipTest("This python version doesn't support :=")

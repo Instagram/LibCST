@@ -200,6 +200,35 @@ class ExpressionContextVisitor(cst.CSTVisitor):
             default.visit(self)
         return False
 
+    def visit_MatchAs(self, node: cst.MatchAs) -> Optional[bool]:
+        pattern = node.pattern
+        if pattern:
+            pattern.visit(self)
+        name = node.name
+        if name:
+            name.visit(ExpressionContextVisitor(self.provider, ExpressionContext.STORE))
+        return False
+
+    def visit_MatchStar(self, node: cst.MatchStar) -> Optional[bool]:
+        name = node.name
+        if name:
+            name.visit(ExpressionContextVisitor(self.provider, ExpressionContext.STORE))
+        return False
+
+    def visit_MatchMapping(self, node: cst.MatchMapping) -> Optional[bool]:
+        for element in node.elements:
+            element.visit(self)
+        rest = node.rest
+        if rest:
+            rest.visit(ExpressionContextVisitor(self.provider, ExpressionContext.STORE))
+        return False
+
+    def visit_MatchKeywordElement(self, node: cst.MatchKeywordElement) -> bool:
+        # key is an attribute name of the matched class, not a variable, so it
+        # gets no context (like Attribute.attr)
+        node.pattern.visit(self)
+        return False
+
 
 class ExpressionContextProvider(BatchableMetadataProvider[ExpressionContext]):
     """

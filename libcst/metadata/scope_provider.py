@@ -47,6 +47,9 @@ _ASSIGNMENT_LIKE_NODES = (
     cst.Global,
     cst.Import,
     cst.ImportFrom,
+    cst.MatchAs,
+    cst.MatchMapping,
+    cst.MatchStar,
     cst.NamedExpr,
     cst.Nonlocal,
     cst.Parameters,
@@ -1052,6 +1055,12 @@ class ScopeVisitor(cst.CSTVisitor):
         value = node.value
         if value:
             value.visit(self)
+        return False
+
+    def visit_MatchKeywordElement(self, node: cst.MatchKeywordElement) -> bool:
+        # The key is an attribute name of the matched class, neither an Assignment
+        # nor an Access, so we explicitly don't visit it.
+        node.pattern.visit(self)
         return False
 
     def visit_ClassDef(self, node: cst.ClassDef) -> Optional[bool]:
