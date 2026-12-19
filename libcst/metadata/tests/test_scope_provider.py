@@ -1320,6 +1320,14 @@ class ScopeProviderTest(UnitTest):
         self.assertEqual(len(assignment.references), 1)
         references = list(assignment.references)
 
+    def test_string_annotation_with_lone_surrogate(self) -> None:
+        m, scopes = get_scope_metadata_provider(r'def f(x: "\ud800") -> "int": ...')
+        func = ensure_type(m.body[0], cst.FunctionDef)
+        returns = ensure_type(func.returns, cst.Annotation).annotation
+        self.assertEqual(
+            {access.node for access in scopes[m].accesses["int"]}, {returns}
+        )
+
     def test_insane_annotation_access(self) -> None:
         m, scopes = get_scope_metadata_provider(
             r"""
