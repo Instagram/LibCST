@@ -15,6 +15,10 @@ from libcst.testing.utils import data_provider
 class WithTest(CSTNodeTest):
     maxDiff: int = 2000
 
+    @data_provider((("obj.value",), ("items[0]",)))
+    def test_validate_types_for_assignment_targets(self, target: str) -> None:
+        parse_statement(f"with context_mgr() as {target}: pass\n").validate_types_deep()
+
     @data_provider(
         (
             # Simple with block
