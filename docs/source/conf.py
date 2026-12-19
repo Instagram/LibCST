@@ -48,6 +48,7 @@ extensions = [
     "nbsphinx",
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
+    "sphinx.ext.doctest",
     "sphinx.ext.graphviz",
     "sphinx.ext.intersphinx",
     "sphinx.ext.viewcode",
@@ -188,6 +189,13 @@ epub_exclude_files = ["search.html"]
 # -- Extension configuration -------------------------------------------------
 autodoc_member_order = "bysource"
 autodoc_default_options = {"members": True, "undoc-members": True}
+
+# Make the package available to doctests in both the documentation pages and
+# the docstrings pulled in by autodoc, without repeating imports in every example.
+doctest_global_setup = """
+import libcst
+import libcst as cst
+"""
 
 intersphinx_mapping = {"python": ("https://docs.python.org/3", None)}
 

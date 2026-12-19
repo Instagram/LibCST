@@ -35,6 +35,8 @@ and sphinx doc), if applicable.
    > uv run poe test
 4. Check linters
    > uv run poe lint
+5. Check the examples in the documentation
+   > uv run --group docs poe doctest
 
 ## Contributor License Agreement ("CLA")
 In order to accept your pull request, we need you to submit a CLA. You only need

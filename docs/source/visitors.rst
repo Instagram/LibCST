@@ -35,18 +35,16 @@ rest of the nodes which we do not care about. This will have the effect of visit
 inside of functions that have "foo" in the name. Note that we take advantage of default behavior when
 we decline to return a value in ``visit_SimpleString``.
 
-.. code-block:: python
-
-    class FooingAround(libcst.CSTVisitor):
-        def visit_FunctionDef(self, node: libcst.FunctionDef) -> bool:
-            return "foo" not in node.name.value
-
-        def visit_SimpleString(self, node: libcst.SimpleString) -> None:
-            print(node.value)
-
-An example Python REPL using the above visitor is as follows::
+.. doctest::
 
     >>> import libcst
+    >>> class FooingAround(libcst.CSTVisitor):
+    ...     def visit_FunctionDef(self, node: libcst.FunctionDef) -> bool:
+    ...         return "foo" not in node.name.value
+    ...
+    ...     def visit_SimpleString(self, node: libcst.SimpleString) -> None:
+    ...         print(node.value)
+    ...
     >>> demo = libcst.parse_module("'abc'\n'123'\ndef foo():\n    'not printed'")
     >>> _ = demo.visit(FooingAround())
     'abc'

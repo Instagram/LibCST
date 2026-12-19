@@ -15,17 +15,19 @@ Here's a quick example of using the metadata interface to get line and column
 numbers of nodes through the :class:`~libcst.metadata.PositionProvider`:
 
 .. _libcst-metadata-position-example:
-.. code-block:: python
+.. doctest::
 
-    class NamePrinter(cst.CSTVisitor):
-        METADATA_DEPENDENCIES = (cst.metadata.PositionProvider,)
-
-        def visit_Name(self, node: cst.Name) -> None:
-            pos = self.get_metadata(cst.metadata.PositionProvider, node).start
-            print(f"{node.value} found at line {pos.line}, column {pos.column}")
-
-    wrapper = cst.metadata.MetadataWrapper(cst.parse_module("x = 1"))
-    result = wrapper.visit(NamePrinter())  # should print "x found at line 1, column 0"
+    >>> import libcst as cst
+    >>> class NamePrinter(cst.CSTVisitor):
+    ...     METADATA_DEPENDENCIES = (cst.metadata.PositionProvider,)
+    ...
+    ...     def visit_Name(self, node: cst.Name) -> None:
+    ...         pos = self.get_metadata(cst.metadata.PositionProvider, node).start
+    ...         print(f"{node.value} found at line {pos.line}, column {pos.column}")
+    ...
+    >>> wrapper = cst.metadata.MetadataWrapper(cst.parse_module("x = 1"))
+    >>> result = wrapper.visit(NamePrinter())
+    x found at line 1, column 0
 
 More examples of using the metadata interface can be found on the
 :doc:`Metadata Tutorial <metadata_tutorial>`.

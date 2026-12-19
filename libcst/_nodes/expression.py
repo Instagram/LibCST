@@ -872,6 +872,7 @@ class FormattedString(_BasePrefixedString):
                 whitespace_after_expression=SimpleWhitespace(
                     value='',
                 ),
+                equal=None,
             ),
             FormattedStringText(
                 value='ef',
