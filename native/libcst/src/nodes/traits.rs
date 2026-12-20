@@ -54,28 +54,34 @@ impl<'a, T: ParenthesizedNode<'a>> ParenthesizedNode<'a> for Box<T> {
 }
 
 pub trait ParenthesizedDeflatedNode<'r, 'a> {
-    fn lpar(&self) -> &Vec<DeflatedLeftParen<'r, 'a>>;
-    fn rpar(&self) -> &Vec<DeflatedRightParen<'r, 'a>>;
-
     fn with_parens(
         self,
         left: DeflatedLeftParen<'r, 'a>,
         right: DeflatedRightParen<'r, 'a>,
     ) -> Self;
+
+    /// Adds every redundant parenthesis around this node at once, in source order. Adding them
+    /// one pair at a time inserts at the front of `lpar` for each pair.
+    fn with_all_parens(
+        self,
+        left: Vec<DeflatedLeftParen<'r, 'a>>,
+        right: Vec<DeflatedRightParen<'r, 'a>>,
+    ) -> Self;
 }
 impl<'r, 'a, T: ParenthesizedDeflatedNode<'r, 'a>> ParenthesizedDeflatedNode<'r, 'a> for Box<T> {
-    fn lpar(&self) -> &Vec<DeflatedLeftParen<'r, 'a>> {
-        self.deref().lpar()
-    }
-    fn rpar(&self) -> &Vec<DeflatedRightParen<'r, 'a>> {
-        self.deref().rpar()
-    }
     fn with_parens(
         self,
         left: DeflatedLeftParen<'r, 'a>,
         right: DeflatedRightParen<'r, 'a>,
     ) -> Self {
         Self::new((*self).with_parens(left, right))
+    }
+    fn with_all_parens(
+        self,
+        left: Vec<DeflatedLeftParen<'r, 'a>>,
+        right: Vec<DeflatedRightParen<'r, 'a>>,
+    ) -> Self {
+        Self::new((*self).with_all_parens(left, right))
     }
 }
 
@@ -100,7 +106,7 @@ impl<'a, T: Inflate<'a>> Inflate<'a> for Option<T> {
     }
 }
 
-impl<'a, T: Inflate<'a> + ?Sized> Inflate<'a> for Box<T> {
+impl<'a, T: Inflate<'a>> Inflate<'a> for Box<T> {
     type Inflated = Box<T::Inflated>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
         match (*self).inflate(config) {
@@ -113,7 +119,17 @@ impl<'a, T: Inflate<'a> + ?Sized> Inflate<'a> for Box<T> {
 impl<'a, T: Inflate<'a>> Inflate<'a> for Vec<T> {
     type Inflated = Vec<T::Inflated>;
     fn inflate(self, config: &Config<'a>) -> Result<Self::Inflated> {
-        self.into_iter().map(|item| item.inflate(config)).collect()
+        // Most parentheses and comma lists are empty.
+        if self.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Collecting into a `Result` cannot reserve the length up front, so the vector would
+        // grow, and copy its large nodes, several times.
+        let mut inflated = Vec::with_capacity(self.len());
+        for item in self {
+            inflated.push(item.inflate(config)?);
+        }
+        Ok(inflated)
     }
 }
 #[cfg(feature = "py")]
