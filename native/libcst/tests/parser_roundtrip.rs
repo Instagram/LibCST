@@ -50,6 +50,28 @@ fn roundtrip_fixtures() {
     }
 }
 
+// The previous parser drops these spaces, so keep this out of the parity fixtures.
+#[test]
+fn whitespace_before_except_colon() {
+    for handler in [
+        "except foo  :",
+        "except (foo, bar) :",
+        "except foo, bar :",
+        "except foo  as  bar :",
+        "except  :",
+        "except* foo  :",
+        "except* (foo, bar) :",
+        "except* foo, bar :",
+        "except* foo  as  bar :",
+    ] {
+        let input = format!("try: pass\n{handler} pass\n");
+        let module = parse_module(&input, None).expect("should parse");
+        let mut state = Default::default();
+        module.codegen(&mut state);
+        assert_eq!(state.to_string(), input);
+    }
+}
+
 fn visualize(s: &str) -> String {
     s.replace(' ', "▩").lines().join("↩\n")
 }

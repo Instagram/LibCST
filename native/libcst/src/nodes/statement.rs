@@ -2071,11 +2071,9 @@ impl<'r, 'a> Inflate<'a> for DeflatedExceptHandler<'r, 'a> {
 
         let r#type = self.r#type.inflate(config)?;
         let name = self.name.inflate(config)?;
-        let whitespace_before_colon = if name.is_some() {
-            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?
-        } else {
-            Default::default()
-        };
+        // For a bare `except :`, whitespace_after_except already consumed the space.
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
 
         let body = self.body.inflate(config)?;
         Ok(Self::Inflated {
@@ -2140,11 +2138,8 @@ impl<'r, 'a> Inflate<'a> for DeflatedExceptStarHandler<'r, 'a> {
 
         let r#type = self.r#type.inflate(config)?;
         let name = self.name.inflate(config)?;
-        let whitespace_before_colon = if name.is_some() {
-            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?
-        } else {
-            Default::default()
-        };
+        let whitespace_before_colon =
+            parse_simple_whitespace(config, &mut config.state(self.colon_tok.whitespace_before))?;
 
         let body = self.body.inflate(config)?;
         Ok(Self::Inflated {
