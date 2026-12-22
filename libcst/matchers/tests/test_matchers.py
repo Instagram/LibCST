@@ -4,6 +4,7 @@
 # LICENSE file in the root directory of this source tree.
 
 import dataclasses
+import pickle
 
 import libcst as cst
 import libcst.matchers as m
@@ -1465,3 +1466,14 @@ class MatchersMatcherTest(UnitTest):
         identity = m.Name("True")
         self.assertTrue(m.DoesNotMatch(m.DoesNotMatch(identity)) is identity)
         self.assertTrue((~(~identity)) is identity)
+
+    def test_pickle_wrappers(self) -> None:
+        wrapper = m.DoesNotMatch(m.Name("a"))
+        data = pickle.dumps(wrapper)
+        restored = pickle.loads(data)
+        self.assertIsInstance(restored, type(wrapper))
+
+        wrapper = m.SaveMatchedNode(m.Name("a"), "x")
+        data = pickle.dumps(wrapper)
+        restored = pickle.loads(data)
+        self.assertIsInstance(restored, type(wrapper))

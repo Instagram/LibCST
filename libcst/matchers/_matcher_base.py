@@ -362,6 +362,8 @@ class _InverseOf(Generic[_MatcherT]):
         return cast(AllOf[Union[_MatcherT, _OtherNodeT]], AllOf(self, other))
 
     def __getattr__(self, key: str) -> object:
+        if key == "_matcher":
+            raise AttributeError(key)
         # We lie about types to make _InverseOf appear transparent. So, its conceivable
         # that somebody might try to dereference an attribute on the _MatcherT wrapped
         # node and become surprised that it doesn't work.
@@ -439,6 +441,8 @@ class _ExtractMatchingNode(Generic[_MatcherT]):
         )
 
     def __getattr__(self, key: str) -> object:
+        if key == "_matcher":
+            raise AttributeError(key)
         # We lie about types to make _ExtractMatchingNode appear transparent. So,
         # its conceivable that somebody might try to dereference an attribute on
         # the _MatcherT wrapped node and become surprised that it doesn't work.
