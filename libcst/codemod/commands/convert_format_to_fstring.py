@@ -5,6 +5,7 @@
 #
 import argparse
 import ast
+import re
 from typing import Generator, List, Optional, Sequence, Set, Tuple
 
 import libcst as cst
@@ -28,16 +29,54 @@ def _get_lhs(field: cst.BaseExpression) -> cst.BaseExpression:
         raise TypeError("Unsupported node type!")
 
 
+def _quote_element_index(match: "re.Match[str]") -> str:
+    # In a format string, an element index that isn't a number is a string key:
+    # "{d[k]}" looks up d["k"], not d[k].
+    index = match.group(1)
+    if index.isdigit():
+        return f"[{index}]"
+    return f"[{index!r}]"
+
+
+# Arguments that can be written more than once in the f-string without changing
+# what the code does.
+_REPEATABLE_ARG = m.OneOf(
+    m.Name(),
+    m.Attribute(value=m.Name()),
+    m.SimpleString(),
+    m.Integer(),
+    m.Float(),
+    m.Imaginary(),
+)
+
+# Arguments that don't need parentheses before an attribute or subscript.
+_ATOMIC_ARG = m.OneOf(
+    m.Name(),
+    m.Attribute(),
+    m.Subscript(),
+    m.Call(),
+    m.SimpleString(),
+    m.List(),
+    m.Dict(),
+    m.Set(),
+    m.ListComp(),
+    m.SetComp(),
+    m.DictComp(),
+)
+
+
 def _find_expr_from_field_name(
     fieldname: str, args: Sequence[cst.Arg]
-) -> Optional[cst.BaseExpression]:
+) -> Optional[Tuple[cst.BaseExpression, int]]:
+    fieldname = re.sub(r"\[([^\]]*)\]", _quote_element_index, fieldname)
     # Things like "0.name" are invalid expressions in python since
     # we can't tell if name is supposed to be the fraction or a name.
     # So we do a trick to parse here where we wrap the LHS in parens
-    # and assume LibCST will handle it.
-    if "." in fieldname:
-        ind, exp = fieldname.split(".", 1)
-        fieldname = f"({ind}).{exp}"
+    # and assume LibCST will handle it. The argument name ends at the
+    # first "." or "[", and neither can appear in it.
+    arg_name = re.match(r"[^.\[]*", fieldname).group(0)
+    if len(arg_name) < len(fieldname):
+        fieldname = f"({arg_name}){fieldname[len(arg_name):]}"
     field_expr = cst.parse_expression(fieldname)
     lhs = _get_lhs(field_expr)
 
@@ -67,8 +106,13 @@ def _find_expr_from_field_name(
             f"Logic error, unsupported fieldname expression {fieldname}!"
         )
 
+    value = args[index].value
+    if lhs is not field_expr and not value.lpar and not m.matches(value, _ATOMIC_ARG):
+        # Keep "{0.real}".format(a + b) as (a + b).real, not a + b.real.
+        value = value.with_changes(lpar=[cst.LeftParen()], rpar=[cst.RightParen()])
+
     # Format it!
-    return field_expr.deep_replace(lhs, args[index].value)
+    return field_expr.deep_replace(lhs, value), index
 
 
 def _get_field(formatstr: str) -> Tuple[str, Optional[str], Optional[str]]:
@@ -274,6 +318,7 @@ class ConvertFormatStringCommand(VisitorBasedCodemodCommand):
         if extraction is not None:
             fstring: List[cst.BaseFormattedStringContent] = []
             inserted_sequence: int = 0
+            used_args: Set[int] = set()
             stringnode = cst.ensure_type(extraction["string"], cst.SimpleString)
             tokens = _get_tokens(stringnode.raw_value)
             for literal_text, field_name, format_spec, conversion in tokens:
@@ -321,6 +366,7 @@ class ConvertFormatStringCommand(VisitorBasedCodemodCommand):
                             spec_conversion,
                             updated_node.args,
                             stringnode,
+                            used_args,
                         )
                         if fstring_expression is None:
                             return updated_node
@@ -328,7 +374,7 @@ class ConvertFormatStringCommand(VisitorBasedCodemodCommand):
 
                 # Finally, output the converted value.
                 fstring_expression = self._convert_token_to_fstring_expression(
-                    field_name, conversion, updated_node.args, stringnode
+                    field_name, conversion, updated_node.args, stringnode, used_args
                 )
                 if fstring_expression is None:
                     return updated_node
@@ -355,12 +401,23 @@ class ConvertFormatStringCommand(VisitorBasedCodemodCommand):
         conversion: Optional[str],
         arguments: Sequence[cst.Arg],
         containing_string: cst.SimpleString,
+        used_args: Set[int],
     ) -> Optional[cst.FormattedStringExpression]:
-        expr = _find_expr_from_field_name(field_name, arguments)
-        if expr is None:
+        found = _find_expr_from_field_name(field_name, arguments)
+        if found is None:
             # Most likely they used * expansion in a format.
             self.warn(f"Unsupported field_name {field_name} in format() call")
             return None
+        expr, index = found
+
+        # format() evaluates each argument once, but the f-string evaluates
+        # each copy, so only repeat arguments where that makes no difference.
+        if index in used_args and not m.matches(
+            arguments[index].value, _REPEATABLE_ARG
+        ):
+            self.warn("Unsupported repeated use of a format() argument")
+            return None
+        used_args.add(index)
 
         # Verify that we don't have any comments or newlines. Comments aren't
         # allowed in f-strings, and newlines need parenthesization. We can
