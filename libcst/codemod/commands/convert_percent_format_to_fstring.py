@@ -95,6 +95,14 @@ class ConvertPercentFormatStringCommand(VisitorBasedCodemodCommand):
             token = tokens[0]
             if len(token) > 0:
                 parts.append(cst.FormattedStringText(value=token))
+            if isinstance(original_node.right, cst.Tuple) and (
+                len(original_node.right.elements) != len(tokens) - 1
+                or any(
+                    isinstance(elm, cst.StarredElement)
+                    for elm in original_node.right.elements
+                )
+            ):
+                return updated_node
             expressions: List[cst.CSTNode] = list(
                 *itertools.chain(
                     (
