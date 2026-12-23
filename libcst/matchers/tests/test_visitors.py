@@ -502,6 +502,43 @@ class MatchersVisitLeaveDecoratorTypingTest(UnitTest):
         ):
             TestVisitor()
 
+    def test_valid_composite_matchers(self) -> None:
+        class TestTransformer(MatcherDecoratableTransformer):
+            @visit(~m.Name("c"))
+            def _visit_inverse(self, node: cst.CSTNode) -> None:
+                pass
+
+            @leave(m.Name | m.Integer)
+            def _leave_type_of(
+                self, original_node: cst.BaseExpression, updated_node: cst.CSTNode
+            ) -> cst.BaseExpression:
+                return original_node
+
+            @visit(m.SaveMatchedNode(m.Name(), "name"))
+            def _visit_saved(self, node: cst.Name) -> None:
+                pass
+
+            @visit(m.Name() & ~m.Name("c"))
+            def _visit_narrowed(self, node: cst.Name) -> None:
+                pass
+
+        # Instantiating this class should not raise any errors
+        TestTransformer()
+
+    def test_invalid_root_matcher(self) -> None:
+        for matcher in (
+            m.MatchIfTrue(lambda node: True),
+            m.SaveMatchedNode(m.MatchIfTrue(lambda node: True), "node"),
+        ):
+
+            class TestVisitor(MatcherDecoratableVisitor):
+                @visit(matcher)
+                def _visit(self, node: cst.CSTNode) -> None:
+                    pass
+
+            with self.assertRaisesRegex(MatchDecoratorMismatch, "root matcher"):
+                TestVisitor()
+
     def test_pickleable_exception(self) -> None:
         original = MatchDecoratorMismatch("func", "message")
         serialized = pickle.dumps(original)

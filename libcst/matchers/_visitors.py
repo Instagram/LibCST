@@ -29,6 +29,8 @@ from libcst.matchers._decorators import (
     VISIT_POSITIVE_MATCHER_ATTR,
 )
 from libcst.matchers._matcher_base import (
+    _ExtractMatchingNode,
+    _InverseOf,
     AllOf,
     AtLeastN,
     AtMostN,
@@ -42,6 +44,7 @@ from libcst.matchers._matcher_base import (
     MatchMetadataIfTrue,
     OneOf,
     replace,
+    TypeOf,
 )
 from libcst.matchers._return_types import TYPED_FUNCTION_RETURN_MAPPING
 
@@ -86,10 +89,26 @@ class MatchDecoratorMismatch(Exception):
 
 
 def _get_possible_match_classes(matcher: BaseMatcherNode) -> List[Type[cst.CSTNode]]:
-    if isinstance(matcher, (OneOf, AllOf)):
-        return [getattr(cst, m.__class__.__name__) for m in matcher.options]
+    if isinstance(matcher, _ExtractMatchingNode):
+        return _get_possible_match_classes(matcher.matcher)
+    elif isinstance(matcher, _InverseOf):
+        return [cst.CSTNode]
+    elif isinstance(matcher, (OneOf, AllOf, TypeOf)):
+        classes = [c for m in matcher.options for c in _get_possible_match_classes(m)]
+        if isinstance(matcher, AllOf):
+            # An inverse names no class. It only narrows the other options.
+            return [c for c in classes if c is not cst.CSTNode] or [cst.CSTNode]
+        return classes
     else:
         return [getattr(cst, matcher.__class__.__name__)]
+
+
+def _is_invalid_top_level(matcher: BaseMatcherNode) -> bool:
+    if isinstance(matcher, _ExtractMatchingNode):
+        return _is_invalid_top_level(matcher.matcher)
+    elif isinstance(matcher, (OneOf, AllOf)):
+        return any(_is_invalid_top_level(m) for m in matcher.options)
+    return isinstance(matcher, (AtLeastN, AtMostN, MatchIfTrue))
 
 
 def _annotation_is_union(annotation: object) -> bool:
@@ -142,8 +161,8 @@ def _verify_return_annotation(
                 + "not return.",
             )
     else:
-        if "return" not in type_hints:
-            # Can't check this, type annotation not supplied.
+        if "return" not in type_hints or cst.CSTNode in possible_match_classes:
+            # Can't check this: there is no annotation, or any node can match.
             return
 
         possible_annotated_classes = _get_possible_annotated_classes(
@@ -229,10 +248,9 @@ def _check_types(
     for matcher, methods in decoratormap.items():
         # Given the matcher class we have, get the list of possible cst nodes that
         # could be passed to the functionis we wrap.
-        possible_match_classes = _get_possible_match_classes(matcher)
-        has_invalid_top_level = any(
-            isinstance(m, (AtLeastN, AtMostN, MatchIfTrue))
-            for m in possible_match_classes
+        has_invalid_top_level = _is_invalid_top_level(matcher)
+        possible_match_classes = (
+            [] if has_invalid_top_level else _get_possible_match_classes(matcher)
         )
 
         # Now, loop through each function we wrap and verify that the type signature

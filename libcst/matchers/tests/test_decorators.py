@@ -997,6 +997,31 @@ class MatchersVisitLeaveDecoratorsTest(UnitTest):
         self.assertEqual(visitor.visits, ['"baz"'])
 
 
+class MatchersInverseDecoratorsTest(UnitTest):
+    def test_visit_and_leave_inverse_matcher(self) -> None:
+        class TestVisitor(MatcherDecoratableVisitor):
+            def __init__(self) -> None:
+                super().__init__()
+                self.visits: List[str] = []
+                self.leaves: List[str] = []
+
+            @visit(~m.Name("c"))
+            def _visit_not_c(self, node: cst.CSTNode) -> None:
+                if isinstance(node, cst.Name):
+                    self.visits.append(node.value)
+
+            @leave(~m.Name("c"))
+            def _leave_not_c(self, original_node: cst.CSTNode) -> None:
+                if isinstance(original_node, cst.Name):
+                    self.leaves.append(original_node.value)
+
+        visitor = TestVisitor()
+        fixture("a = b + c").visit(visitor)
+
+        self.assertEqual(visitor.visits, ["a", "b"])
+        self.assertEqual(visitor.leaves, ["a", "b"])
+
+
 class MatchersUnionDecoratorsTest(UnitTest):
     @skipIf(bool(sys.version_info < (3, 10)), "new union syntax not available")
     def test_init_with_new_union_annotation(self) -> None:
