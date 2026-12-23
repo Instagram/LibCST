@@ -10,7 +10,7 @@ import libcst.matchers as m
 from libcst import parse_expression
 from libcst.codemod import VisitorBasedCodemodCommand
 from libcst.codemod.visitors import AddImportsVisitor
-from libcst.metadata import QualifiedNameProvider
+from libcst.metadata import ParentNodeProvider, QualifiedNameProvider
 
 
 class StripStringsCommand(VisitorBasedCodemodCommand):
@@ -18,7 +18,17 @@ class StripStringsCommand(VisitorBasedCodemodCommand):
         "Converts string type annotations to 3.7-compatible forward references."
     )
 
-    METADATA_DEPENDENCIES = (QualifiedNameProvider,)
+    METADATA_DEPENDENCIES = (ParentNodeProvider, QualifiedNameProvider)
+
+    def visit_SubscriptElement(self, node: libcst.SubscriptElement) -> bool:
+        # Only the first argument of Annotated is a type. The rest is metadata.
+        subscript = libcst.ensure_type(
+            self.get_metadata(ParentNodeProvider, node), libcst.Subscript
+        )
+        return node is subscript.slice[0] or not any(
+            QualifiedNameProvider.has_name(self, subscript.value, name)
+            for name in ("typing.Annotated", "typing_extensions.Annotated")
+        )
 
     # We want to gate the SimpleString visitor below to only SimpleStrings inside
     # an Annotation.
@@ -33,7 +43,7 @@ class StripStringsCommand(VisitorBasedCodemodCommand):
             value=m.MatchMetadataIfTrue(
                 QualifiedNameProvider,
                 lambda qualnames: any(
-                    qualname.name == "typing_extensions.Literal"
+                    qualname.name in ("typing.Literal", "typing_extensions.Literal")
                     for qualname in qualnames
                 ),
             )
