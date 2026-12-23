@@ -156,6 +156,39 @@ class TestRemoveImportsCodemod(CodemodTest):
             ],
         )
 
+    def test_remove_last_fromimport_keeping_inline_comment(self) -> None:
+        after = """
+            from foo import (
+                x,  # noqa
+            )
+        """
+        for trailing_comma in (",", ""):
+            before = f"""
+                from foo import (
+                    x,  # noqa
+                    y,
+                    z{trailing_comma}
+                )
+            """
+            self.assertCodemod(before, after, [("foo", "y", None), ("foo", "z", None)])
+
+    def test_remove_last_fromimport_keeping_own_line_comment(self) -> None:
+        after = """
+            from foo import (
+                x,  # noqa
+                # end
+            )
+        """
+        for trailing_comma in (",", ""):
+            before = f"""
+                from foo import (
+                    x,  # noqa
+                    y{trailing_comma}  # about y
+                    # end
+                )
+            """
+            self.assertCodemod(before, after, [("foo", "y", None)])
+
     def test_remove_import_alias_simple(self) -> None:
         """
         Should remove aliased module as import

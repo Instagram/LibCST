@@ -441,13 +441,57 @@ class RemoveImportsVisitor(ContextAwareTransformer):
             return cst.RemoveFromParent()
 
         if names_to_keep[-1] != names[-1]:
-            # Remove trailing comma in order to not mess up import statements.
-            names_to_keep = [
-                *names_to_keep[:-1],
-                names_to_keep[-1].with_changes(comma=cst.MaybeSentinel.DEFAULT),
-            ]
+            last = names_to_keep[-1]
+            if (
+                isinstance(last.comma, cst.Comma)
+                and isinstance(last.comma.whitespace_after, cst.ParenthesizedWhitespace)
+                and _has_comment(last.comma.whitespace_after)
+            ):
+                last, updates["rpar"] = _close_after_comment(
+                    last,
+                    names[-1],
+                    cst.ensure_type(updated_node.rpar, cst.RightParen),
+                )
+            else:
+                # Remove trailing comma in order to not mess up import statements.
+                last = last.with_changes(comma=cst.MaybeSentinel.DEFAULT)
+            names_to_keep = [*names_to_keep[:-1], last]
         updates["names"] = names_to_keep
         return updated_node.with_changes(**updates)
+
+
+def _has_comment(whitespace: cst.ParenthesizedWhitespace) -> bool:
+    lines = (whitespace.first_line, *whitespace.empty_lines)
+    return any(line.comment is not None for line in lines)
+
+
+def _close_after_comment(
+    last: cst.ImportAlias, removed_last: cst.ImportAlias, rpar: cst.RightParen
+) -> Tuple[cst.ImportAlias, cst.RightParen]:
+    """
+    Keep the trailing comma of ``last``, which holds its comments, and close the
+    parentheses as they were closed after ``removed_last``.
+    """
+    comma = cst.ensure_type(last.comma, cst.Comma)
+    whitespace = cst.ensure_type(comma.whitespace_after, cst.ParenthesizedWhitespace)
+    if isinstance(removed_last.comma, cst.Comma):
+        closing = removed_last.comma.whitespace_after
+    else:
+        closing = rpar.whitespace_before
+        rpar = rpar.with_changes(whitespace_before=cst.SimpleWhitespace(""))
+        if isinstance(closing, cst.ParenthesizedWhitespace):
+            whitespace = whitespace.with_changes(
+                empty_lines=(*whitespace.empty_lines, *closing.empty_lines)
+            )
+    if isinstance(closing, cst.ParenthesizedWhitespace):
+        indent, last_line = closing.indent, closing.last_line
+    else:
+        indent, last_line = True, cst.SimpleWhitespace("")
+    whitespace = whitespace.with_changes(indent=indent, last_line=last_line)
+    return (
+        last.with_changes(comma=comma.with_changes(whitespace_after=whitespace)),
+        rpar,
+    )
 
 
 def _merge_whitespace_after(

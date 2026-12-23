@@ -130,3 +130,19 @@ class RemoveUnusedImportsCommandTest(CodemodTest):
             )
         """
         self.assertCodemod(before, after)
+
+    def test_comment_of_used_name_before_unused_name(self) -> None:
+        before = """
+            from a import (
+                x,  # type: ignore
+                y,
+            )
+            x
+        """
+        after = """
+            from a import (
+                x,  # type: ignore
+            )
+            x
+        """
+        self.assertCodemod(before, after)
