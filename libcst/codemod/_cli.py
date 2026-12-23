@@ -9,6 +9,7 @@ Provides helpers for CLI interaction.
 
 import difflib
 import functools
+import io
 import os.path
 import re
 import subprocess
@@ -119,20 +120,18 @@ def diff_code(
     if oldcode == newcode:
         return ""
 
-    if filename:
-        difflines = difflib.unified_diff(
-            oldcode.split("\n"),
-            newcode.split("\n"),
-            fromfile=filename,
-            tofile=filename,
-            lineterm="",
-            n=context,
-        )
-    else:
-        difflines = difflib.unified_diff(
-            oldcode.split("\n"), newcode.split("\n"), lineterm="", n=context
-        )
-    return "\n".join(difflines)
+    # Keep line terminators so a final newline is not counted as an extra line.
+    difflines = difflib.unified_diff(
+        io.StringIO(oldcode).readlines(),
+        io.StringIO(newcode).readlines(),
+        fromfile=filename or "",
+        tofile=filename or "",
+        n=context,
+    )
+    return "\n".join(
+        line[:-1] if line.endswith("\n") else line + "\n\\ No newline at end of file"
+        for line in difflines
+    )
 
 
 def exec_transform_with_prettyprint(
