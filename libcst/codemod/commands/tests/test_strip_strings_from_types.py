@@ -227,3 +227,37 @@ class TestStripStringsCodemod(CodemodTest):
         """
 
         self.assertCodemod(before, after)
+
+    def test_literal_typing(self) -> None:
+        before = """
+            import typing
+            from typing import Literal
+
+            def foo(a: Literal["one"], b: typing.Literal["two"]):
+                pass
+        """
+
+        self.assertCodemod(before, before)
+
+    def test_annotated_metadata(self) -> None:
+        before = """
+            import typing_extensions
+            from typing import Annotated, Union
+
+            a: Annotated["A", "doc"]
+            b: Annotated[int, "max 10 items", Field("x")]
+            c: typing_extensions.Annotated[Union["A", int], "doc"]
+            d: Union["A", Annotated[int, "doc"]]
+        """
+        after = """
+            from __future__ import annotations
+            import typing_extensions
+            from typing import Annotated, Union
+
+            a: Annotated[A, "doc"]
+            b: Annotated[int, "max 10 items", Field("x")]
+            c: typing_extensions.Annotated[Union[A, int], "doc"]
+            d: Union[A, Annotated[int, "doc"]]
+        """
+
+        self.assertCodemod(before, after)
