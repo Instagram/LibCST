@@ -12,11 +12,28 @@ import tempfile
 from pathlib import Path
 from unittest import skipIf
 
-from libcst.codemod import CodemodTest
+from libcst.codemod import CodemodTest, diff_code
 from libcst.testing.utils import UnitTest
 
 
 class TestCodemodCLI(UnitTest):
+    def test_unified_diff_counts_real_lines(self) -> None:
+        self.assertEqual(
+            diff_code("import unused\nprint(1)\n", "print(1)\n", 3, filename="file.py"),
+            "--- file.py\n+++ file.py\n@@ -1,2 +1 @@\n-import unused\n print(1)",
+        )
+        self.assertEqual(
+            diff_code("", "\n", 3, filename="file.py"),
+            "--- file.py\n+++ file.py\n@@ -0,0 +1 @@\n+",
+        )
+
+    def test_unified_diff_missing_final_newline(self) -> None:
+        self.assertEqual(
+            diff_code("print(1)", "print(1)\n", 3, filename="file.py"),
+            "--- file.py\n+++ file.py\n@@ -1 +1 @@\n"
+            "-print(1)\n\\ No newline at end of file\n+print(1)",
+        )
+
     # pyre-ignore - no idea why pyre is complaining about this
     @skipIf(platform.system() == "Windows", "Windows")
     def test_codemod_formatter_error_input(self) -> None:
