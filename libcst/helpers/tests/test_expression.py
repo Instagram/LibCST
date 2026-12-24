@@ -21,6 +21,8 @@ class ExpressionTest(UnitTest):
             ("a string", "a string"),
             (cst.Name("a_name"), "a_name"),
             (cst.parse_expression("a.b.c"), "a.b.c"),
+            (cst.parse_expression('".".join'), None),
+            (cst.parse_expression("[].copy().count"), None),
             (cst.parse_expression("a.b()"), "a.b"),
             (cst.parse_expression("a.b.c[i]"), "a.b.c"),
             (cst.parse_statement("def fun():  pass"), "fun"),

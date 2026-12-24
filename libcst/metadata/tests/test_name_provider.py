@@ -89,6 +89,9 @@ class QualifiedNameProviderTest(UnitTest):
         for qname in qnames:
             self.assertEqual(qname.source, QualifiedNameSource.BUILTIN, msg=f"{qname}")
 
+    def test_literal_method_has_no_qualified_name(self) -> None:
+        self.assertEqual(get_qualified_names('".".join(["a", "b"])'), set())
+
     def test_locals(self) -> None:
         qnames = get_qualified_names(
             """
