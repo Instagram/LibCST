@@ -419,6 +419,9 @@ def _all_negative_matchers_false(
 def _should_allow_visit(
     all_matchers: Dict[BaseMatcherNode, Optional[cst.CSTNode]], obj: object
 ) -> bool:
+    if not all_matchers:
+        # Nothing on this visitor uses call_if_inside or call_if_not_inside.
+        return True
     return _all_positive_matchers_true(
         all_matchers, obj
     ) and _all_negative_matchers_false(all_matchers, obj)
