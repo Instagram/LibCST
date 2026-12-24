@@ -19,7 +19,8 @@ def get_full_name_for_node(node: Union[str, cst.CSTNode]) -> Optional[str]:
     elif isinstance(node, str):
         return node
     elif isinstance(node, cst.Attribute):
-        return f"{get_full_name_for_node(node.value)}.{node.attr.value}"
+        base = get_full_name_for_node(node.value)
+        return None if base is None else f"{base}.{node.attr.value}"
     elif isinstance(node, cst.Call):
         return get_full_name_for_node(node.func)
     elif isinstance(node, cst.Subscript):
