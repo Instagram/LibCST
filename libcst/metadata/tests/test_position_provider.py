@@ -30,6 +30,24 @@ def position(
 
 
 class PositionProviderTest(UnitTest):
+    def test_param_positions(self) -> None:
+        code = "def f(a, b: int = 1, c=2, *args: str, **kw: int  ): ..."
+        positions = MetadataWrapper(parse_module(code)).resolve(PositionProvider)
+        self.assertEqual(
+            {
+                node.name.value: span
+                for node, span in positions.items()
+                if isinstance(node, cst.Param)
+            },
+            {
+                "a": CodeRange((1, 6), (1, 7)),
+                "b": CodeRange((1, 9), (1, 19)),
+                "c": CodeRange((1, 21), (1, 24)),
+                "args": CodeRange((1, 26), (1, 36)),
+                "kw": CodeRange((1, 38), (1, 47)),
+            },
+        )
+
     def test_visitor_provider(self) -> None:
         """
         Sets 2 metadata entries for every node:

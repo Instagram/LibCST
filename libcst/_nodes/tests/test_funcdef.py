@@ -694,7 +694,7 @@ class FunctionDefCreationTest(CSTNodeTest):
             {
                 "node": cst.Param(cst.Name("third"), star="", default=cst.Float("1.0")),
                 "code": "third = 1.0",
-                "expected_position": CodeRange((1, 0), (1, 5)),
+                "expected_position": CodeRange((1, 0), (1, 11)),
             },
             {
                 "node": cst.Param(
