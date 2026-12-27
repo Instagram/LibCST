@@ -2088,17 +2088,18 @@ class Param(CSTNode):
             self.whitespace_after_star._codegen(state)
             self.name._codegen(state)
 
-        annotation = self.annotation
-        if annotation is not None:
-            annotation._codegen(state, default_indicator=":")
-        equal = self.equal
-        if equal is MaybeSentinel.DEFAULT and self.default is not None:
-            state.add_token(" = ")
-        elif isinstance(equal, AssignEqual):
-            equal._codegen(state)
-        default = self.default
-        if default is not None:
-            default._codegen(state)
+            annotation = self.annotation
+            if annotation is not None:
+                annotation._codegen(state, default_indicator=":")
+            equal = self.equal
+            if equal is MaybeSentinel.DEFAULT and self.default is not None:
+                state.add_token(" = ")
+            elif isinstance(equal, AssignEqual):
+                equal._codegen(state)
+            default = self.default
+            if default is not None:
+                default._codegen(state)
+
         comma = self.comma
         if comma is MaybeSentinel.DEFAULT and default_comma:
             state.add_token(", ")
