@@ -45,6 +45,15 @@ metadata dependencies will be automatically computed when visited by a
 :class:`~libcst.metadata.MetadataWrapper` and are accessible through
 :func:`~libcst.MetadataDependent.get_metadata`
 
+Metadata is computed for the nodes of the tree that the wrapper visits, and
+:func:`~libcst.MetadataDependent.get_metadata` finds it by node identity. In a
+:class:`~libcst.CSTTransformer`, the ``updated_node`` passed to a ``leave_<Node>``
+method is rebuilt when its children are visited, so it is a new node even if nothing
+changed, and it has no metadata: looking it up raises a ``KeyError``, or returns the
+default if you pass one. Look up metadata on ``original_node`` and its children, and
+build the return value from ``updated_node``. The
+:doc:`Metadata Tutorial <metadata_tutorial>` has an example.
+
 .. autoclass:: libcst.MetadataDependent
 
 Providing Metadata
