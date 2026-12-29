@@ -665,6 +665,29 @@ class ScopeProviderTest(UnitTest):
                 },
             )
 
+    def test_parameter_read_before_reassignment(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+            x = 0
+            class C:
+                def f(self, x, y):
+                    print(x, y)
+                    x = y = 1
+                def y(self): ...
+            """
+        )
+        cls = ensure_type(m.body[1], cst.ClassDef)
+        function = ensure_type(cls.body.body[0], cst.FunctionDef)
+        local = scopes[function.body]
+        for param in function.params.params[1:]:
+            name = param.name.value
+            (outer,) = scopes[function][name]
+            self.assertEqual(len(outer.references), 0)
+            (access,) = local.accesses[name]
+            (referent,) = access.referents
+            self.assertIs(cast(Assignment, referent).node, param)
+            self.assertEqual(set(referent.references), {access})
+
     def test_local_scope_shadowing_with_functions(self) -> None:
         m, scopes = get_scope_metadata_provider(
             """
