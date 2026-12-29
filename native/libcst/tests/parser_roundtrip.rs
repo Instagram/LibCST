@@ -59,6 +59,9 @@ fn class_starred_base_after_keyword() {
         "class C(metaclass=M, *bases): pass\n",
         "class C(A, metaclass=M, *bases, other=N, **kw): pass\n",
         "class C(*bases, metaclass=M): pass\n",
+        "class C[T](metaclass=M, *bases): pass\n",
+        "class C[T](metaclass=M,  # comment\n    *bases,\n): pass\n",
+        "class C(a=1, *b, c=2, *d): pass\n",
     ] {
         let m = match parse_module(src, None) {
             Ok(m) => m,

@@ -111,6 +111,20 @@ class ClassDefCreationTest(CSTNodeTest):
                 ),
                 "code": "class Foo(*one, *two, *three): pass\n",
             },
+            # Multiple starred bases after keyword arguments render test
+            {
+                "node": cst.ClassDef(
+                    cst.Name("Foo"),
+                    cst.SimpleStatementSuite((cst.Pass(),)),
+                    keywords=(
+                        cst.Arg(keyword=cst.Name("metaclass"), value=cst.Name("M")),
+                        cst.Arg(star="*", value=cst.Name("bases")),
+                        cst.Arg(keyword=cst.Name("other"), value=cst.Name("N")),
+                        cst.Arg(star="*", value=cst.Name("more")),
+                    ),
+                ),
+                "code": ("class Foo(metaclass = M, *bases, other = N, *more): pass\n"),
+            },
             # Dictionary expansion render test
             {
                 "node": cst.ClassDef(
@@ -274,6 +288,24 @@ class ClassDefCreationTest(CSTNodeTest):
                 "Keywords must be arguments with keywords, starred arguments, "
                 "or dictionary expansions.",
             ),
+            # A dictionary expansion belongs in keywords, not bases.
+            (
+                lambda: cst.ClassDef(
+                    name=cst.Name("Foo"),
+                    body=cst.SimpleStatementSuite((cst.Pass(),)),
+                    bases=(cst.Arg(star="**", value=cst.Name("one")),),
+                ),
+                "Bases must be arguments without keywords or dictionary expansions.",
+            ),
+            # A starred base in keywords must follow a keyword argument.
+            (
+                lambda: cst.ClassDef(
+                    name=cst.Name("Foo"),
+                    body=cst.SimpleStatementSuite((cst.Pass(),)),
+                    keywords=(cst.Arg(star="*", value=cst.Name("one")),),
+                ),
+                "Starred arguments in keywords must follow a keyword argument.",
+            ),
             # A starred argument may not follow a dictionary expansion.
             (
                 lambda: cst.ClassDef(
@@ -284,8 +316,7 @@ class ClassDefCreationTest(CSTNodeTest):
                         cst.Arg(star="*", value=cst.Name("two")),
                     ),
                 ),
-                "Keywords must be arguments with keywords, starred arguments, "
-                "or dictionary expansions.",
+                "Starred arguments cannot follow dictionary expansions.",
             ),
         )
     )

@@ -2160,16 +2160,29 @@ class ClassDef(BaseCompoundStatement):
             )
 
     def _validate_args(self) -> None:
-        if any((arg.keyword is not None) for arg in self.bases):
-            raise CSTValidationError("Bases must be arguments without keywords.")
-        seen_dictionary_expansion = any(arg.star == "**" for arg in self.bases)
+        if any(arg.keyword is not None or arg.star == "**" for arg in self.bases):
+            raise CSTValidationError(
+                "Bases must be arguments without keywords or dictionary expansions."
+            )
+        seen_keyword = False
+        seen_dictionary_expansion = False
         for arg in self.keywords:
             if arg.keyword is not None:
+                seen_keyword = True
                 continue
             if arg.star == "**":
+                seen_keyword = True
                 seen_dictionary_expansion = True
                 continue
-            if arg.star == "*" and not seen_dictionary_expansion:
+            if arg.star == "*":
+                if seen_dictionary_expansion:
+                    raise CSTValidationError(
+                        "Starred arguments cannot follow dictionary expansions."
+                    )
+                if not seen_keyword:
+                    raise CSTValidationError(
+                        "Starred arguments in keywords must follow a keyword argument."
+                    )
                 # A starred base class may follow a keyword argument, as in
                 # ``class C(metaclass=M, *bases)``. It is stored in
                 # ``keywords`` so that bases-before-keywords codegen keeps
