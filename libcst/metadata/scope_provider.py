@@ -47,6 +47,8 @@ _ASSIGNMENT_LIKE_NODES = (
     cst.Global,
     cst.Import,
     cst.ImportFrom,
+    cst.LazyImport,
+    cst.LazyImportFrom,
     cst.NamedExpr,
     cst.Nonlocal,
     cst.Parameters,
@@ -265,7 +267,7 @@ class ImportAssignment(Assignment):
 
     def get_module_name_for_import(self) -> str:
         module = ""
-        if isinstance(self.node, cst.ImportFrom):
+        if isinstance(self.node, (cst.ImportFrom, cst.LazyImportFrom)):
             module_attr = self.node.module
             relative = self.node.relative
             if module_attr:
@@ -277,7 +279,9 @@ class ImportAssignment(Assignment):
     def get_qualified_names_for(self, full_name: str) -> Set[QualifiedName]:
         module = self.get_module_name_for_import()
         results = set()
-        assert isinstance(self.node, (cst.ImportFrom, cst.Import))
+        assert isinstance(
+            self.node, (cst.Import, cst.ImportFrom, cst.LazyImport, cst.LazyImportFrom)
+        )
         import_names = self.node.names
         if not isinstance(import_names, cst.ImportStar):
             for name in import_names:
@@ -817,7 +821,10 @@ def _is_assignment(node: cst.CSTNode, assignment_node: cst.CSTNode) -> bool:
     """
     if node is assignment_node:
         return True
-    if isinstance(assignment_node, (cst.Import, cst.ImportFrom)):
+    if isinstance(
+        assignment_node,
+        (cst.Import, cst.ImportFrom, cst.LazyImport, cst.LazyImportFrom),
+    ):
         aliases = assignment_node.names
         if isinstance(aliases, cst.ImportStar):
             return False
@@ -872,7 +879,10 @@ class ScopeVisitor(cst.CSTVisitor):
         finally:
             self.scope = current_scope
 
-    def _visit_import_alike(self, node: Union[cst.Import, cst.ImportFrom]) -> bool:
+    def _visit_import_alike(
+        self,
+        node: Union[cst.Import, cst.ImportFrom, cst.LazyImport, cst.LazyImportFrom],
+    ) -> bool:
         names = node.names
         if isinstance(names, cst.ImportStar):
             return False
@@ -898,6 +908,12 @@ class ScopeVisitor(cst.CSTVisitor):
         return self._visit_import_alike(node)
 
     def visit_ImportFrom(self, node: cst.ImportFrom) -> Optional[bool]:
+        return self._visit_import_alike(node)
+
+    def visit_LazyImport(self, node: cst.LazyImport) -> Optional[bool]:
+        return self._visit_import_alike(node)
+
+    def visit_LazyImportFrom(self, node: cst.LazyImportFrom) -> Optional[bool]:
         return self._visit_import_alike(node)
 
     def visit_Attribute(self, node: cst.Attribute) -> Optional[bool]:
