@@ -140,18 +140,6 @@ class ParseErrorsTest(UnitTest):
                     """
                 ).strip(),
             ),
-            "convert_nonterminal__class_arg_positional_expansion_after_keyword": (
-                lambda: cst.parse_statement("class Cls(first=None, *second): ..."),
-                dedent(
-                    """
-                    Syntax Error @ 2:1.
-                    Positional argument follows keyword argument.
-
-                    class Cls(first=None, *second): ...
-                                                       ^
-                    """
-                ).strip(),
-            ),
         }
     )
     def test_parser_syntax_error_str(
@@ -181,6 +169,11 @@ class ParseErrorsTest(UnitTest):
                 parse_fn("")
             self.assertEqual(cm.exception.raw_line, 1)
             self.assertIn("Syntax Error", str(cm.exception))
+
+    def test_class_arg_starred_expansion_after_dictionary_expansion(self) -> None:
+        # CPython rejects a starred base after ``**kwargs`` in a class header.
+        with self.assertRaises(cst.ParserSyntaxError):
+            cst.parse_statement("class Cls(**first, *second): ...")
 
     def test_try_else_without_except(self) -> None:
         # Ruff accepts an else when a finally follows it, but a Try cannot

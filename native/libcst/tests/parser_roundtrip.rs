@@ -50,6 +50,32 @@ fn roundtrip_fixtures() {
     }
 }
 
+#[test]
+fn class_starred_base_after_keyword() {
+    // A starred base may follow a named keyword argument in a class header.
+    // (Not a roundtrip fixture: the upstream 1.9.0 parser used by
+    // upstream_parity.rs rejects this valid syntax.)
+    for src in [
+        "class C(metaclass=M, *bases): pass\n",
+        "class C(A, metaclass=M, *bases, other=N, **kw): pass\n",
+        "class C(*bases, metaclass=M): pass\n",
+    ] {
+        let m = match parse_module(src, None) {
+            Ok(m) => m,
+            Err(e) => panic!("{}", prettify_error(e, "class_starred_base_after_keyword")),
+        };
+        let mut state = Default::default();
+        m.codegen(&mut state);
+        assert_eq!(state.to_string(), src);
+    }
+    for src in [
+        "class C(metaclass=M, A): pass\n",
+        "class C(**kw, *bases): pass\n",
+    ] {
+        assert!(parse_module(src, None).is_err(), "expected error: {src}");
+    }
+}
+
 fn visualize(s: &str) -> String {
     s.replace(' ', "▩").lines().join("↩\n")
 }

@@ -2085,10 +2085,14 @@ class ClassDef(BaseCompoundStatement):
     #: The class body.
     body: BaseSuite
 
-    #: Sequence of base classes this class inherits from.
+    #: Sequence of base classes this class inherits from that appear before
+    #: any keyword arguments.
     bases: Sequence[Arg] = ()
 
-    #: Sequence of keywords, such as "metaclass".
+    #: Sequence of arguments that appear after the bases, such as keyword
+    #: arguments (``metaclass``) and starred base classes that follow a
+    #: keyword argument (for example, ``class C(metaclass=M, *bases)``). A
+    #: starred argument may not follow a dictionary expansion (``**``).
     keywords: Sequence[Arg] = ()
 
     #: Sequence of decorators applied to this class.
@@ -2158,9 +2162,22 @@ class ClassDef(BaseCompoundStatement):
     def _validate_args(self) -> None:
         if any((arg.keyword is not None) for arg in self.bases):
             raise CSTValidationError("Bases must be arguments without keywords.")
-        if any((arg.keyword is None and arg.star != "**") for arg in self.keywords):
+        seen_dictionary_expansion = any(arg.star == "**" for arg in self.bases)
+        for arg in self.keywords:
+            if arg.keyword is not None:
+                continue
+            if arg.star == "**":
+                seen_dictionary_expansion = True
+                continue
+            if arg.star == "*" and not seen_dictionary_expansion:
+                # A starred base class may follow a keyword argument, as in
+                # ``class C(metaclass=M, *bases)``. It is stored in
+                # ``keywords`` so that bases-before-keywords codegen keeps
+                # the source order.
+                continue
             raise CSTValidationError(
-                "Keywords must be arguments with keywords or dictionary expansions."
+                "Keywords must be arguments with keywords, starred arguments, "
+                "or dictionary expansions."
             )
 
     def _validate(self) -> None:
