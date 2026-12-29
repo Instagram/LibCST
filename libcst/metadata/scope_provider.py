@@ -177,7 +177,12 @@ class BaseAssignment(abc.ABC):
             if access.scope != self.scope or self._index < access._index
         }
         self.__accesses |= later_accesses
-        earlier_accesses = accesses - later_accesses
+        # A read before this assignment may already resolve to a local binding.
+        earlier_accesses = {
+            access
+            for access in accesses - later_accesses
+            if not any(ref.scope is self.scope for ref in access.referents)
+        }
         if earlier_accesses and self.scope.parent != self.scope:
             # Accesses "earlier" than the relevant assignment should be attached
             # to assignments of the same name in the parent
