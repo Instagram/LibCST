@@ -326,6 +326,24 @@ class ScopeProviderTest(UnitTest):
         self.assertEqual(scope_of_module.accesses["os.path.join"], set())
         self.assertEqual(os_path_join_access.node, attr)
 
+    def test_lazy_imports(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+            lazy import foo.bar as mod
+            lazy from .pkg import T
+            mod.use(T)
+            """
+        )
+        scope = scopes[m]
+        for name, qualified_name in (("mod", "foo.bar"), ("T", ".pkg.T")):
+            (assignment,) = scope[name]
+            self.assertIsInstance(assignment, ImportAssignment)
+            self.assertEqual(len(assignment.references), 1)
+            self.assertEqual(
+                scope.get_qualified_names_for(name),
+                {QualifiedName(qualified_name, QualifiedNameSource.IMPORT)},
+            )
+
     def test_import_from(self) -> None:
         m, scopes = get_scope_metadata_provider(
             """
