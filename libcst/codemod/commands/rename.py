@@ -284,6 +284,14 @@ class RenameCommand(VisitorBasedCodemodCommand):
     def leave_Attribute(
         self, original_node: cst.Attribute, updated_node: cst.Attribute
     ) -> Union[cst.Name, cst.Attribute]:
+        # Only plain dotted names can be replaced as a whole. In `a.b().c` or `a.b[0].c`,
+        # `c` belongs to the result of the call or subscript, so it is not `a.b.c`.
+        base_node: cst.BaseExpression = original_node
+        while isinstance(base_node, cst.Attribute):
+            base_node = base_node.value
+        if not isinstance(base_node, cst.Name):
+            return updated_node
+
         full_name_for_node = get_full_name_for_node(original_node)
         if full_name_for_node is None:
             raise ValueError("Could not parse full name for Attribute node.")
