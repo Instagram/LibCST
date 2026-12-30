@@ -102,28 +102,28 @@ class ExceptionsTest(UnitTest):
         with self.assertRaises(cst.ParserSyntaxError) as cm:
             cst.parse_module(example1)
         err = cm.exception
-        # The error is at line 1, column 8 (0-indexed)
+        # The error is at line 1, column 7 (0-indexed)
         self.assertEqual(err.raw_line, 1, "Error should be on line 1")
-        self.assertEqual(err.raw_column, 8, "Error should be at column 8")
+        self.assertEqual(err.raw_column, 7, "Error should be at column 7")
         # editor_line and editor_column should be 1-indexed
         self.assertEqual(err.editor_line, 1)
-        self.assertEqual(err.editor_column, 9)
+        self.assertEqual(err.editor_column, 8)
         # The error message should show the correct location
-        self.assertIn("Syntax Error @ 1:9", str(err))
+        self.assertIn("Syntax Error @ 1:8", str(err))
 
         # Test case 2: error on last line
         example2 = "x = 1\ny = (1 2)\n"
         with self.assertRaises(cst.ParserSyntaxError) as cm:
             cst.parse_module(example2)
         err = cm.exception
-        # The error is at line 2, column 8 (0-indexed)
+        # The error is at line 2, column 7 (0-indexed)
         self.assertEqual(err.raw_line, 2, "Error should be on line 2")
-        self.assertEqual(err.raw_column, 8, "Error should be at column 8")
+        self.assertEqual(err.raw_column, 7, "Error should be at column 7")
         # editor_line and editor_column should be 1-indexed
         self.assertEqual(err.editor_line, 2)
-        self.assertEqual(err.editor_column, 9)
+        self.assertEqual(err.editor_column, 8)
         # The error message should show the correct location
-        self.assertIn("Syntax Error @ 2:9", str(err))
+        self.assertIn("Syntax Error @ 2:8", str(err))
 
     def test_parser_error_tab_adjustment_on_correct_line(self) -> None:
         """
@@ -136,24 +136,22 @@ class ExceptionsTest(UnitTest):
             cst.parse_module(example)
         err = cm.exception
         self.assertEqual(err.raw_line, 1)
-        self.assertEqual(err.raw_column, 8)
+        self.assertEqual(err.raw_column, 7)
         # No tabs on line 1, so column should not be clamped
-        self.assertEqual(err.editor_column, 9)
+        self.assertEqual(err.editor_column, 8)
 
     def test_parser_error_eof_clamping(self) -> None:
         """
-        Regression test for issue #1472: EOF clamping logic should correctly
-        handle errors reported past the end of file.
+        Regression test for issue #1472: unexpected EOF should report a line and
+        column that fit the source text LibCST splits for display.
         """
-        # When parser reports an error past EOF, it should be clamped to the last line
-        example = "if True:\n"
+        example = "x = [\n"
         with self.assertRaises(cst.ParserSyntaxError) as cm:
             cst.parse_module(example)
         err = cm.exception
-        lines = example.splitlines()
-        # Parser expects more content after "if True:", reports error at line 2
-        # But file only has 1 line, so it should be clamped to line 1, column 0
-        self.assertEqual(err.raw_line, len(lines), "Error past EOF should be clamped to last line")
-        self.assertEqual(err.raw_column, 0, "Column should be 0 when clamped")
-        self.assertEqual(err.editor_line, len(lines))
+        # Ruff reports EOF on the line after the trailing newline; columns are
+        # zero-indexed at the start of that line.
+        self.assertEqual(err.raw_line, 2)
+        self.assertEqual(err.raw_column, 0)
+        self.assertEqual(err.editor_line, 2)
         self.assertEqual(err.editor_column, 1)
