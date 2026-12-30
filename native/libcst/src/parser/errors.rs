@@ -91,7 +91,7 @@ mod py_error {
                 let index = LineIndex::from_source_text(text);
                 let lines = source_lines(&index, text);
                 // Lines are one-indexed and columns zero-indexed, as `ParserSyntaxError` expects.
-                let (line, col) = match &e {
+                let (line, mut col) = match &e {
                     ParserError::ParserError(err, _) => {
                         let position = index.line_column(err.location.start(), text);
                         (position.line.get(), position.column.to_zero_indexed())
@@ -99,7 +99,12 @@ mod py_error {
                     ParserError::UnsupportedSyntax { line, .. } => (*line, 0),
                     _ => (1, 0),
                 };
-                let line = line.clamp(1, lines.len());
+                let line = if line > lines.len() {
+                    col = 0;
+                    lines.len()
+                } else {
+                    line.clamp(1, lines.len())
+                };
                 match || -> PyResult<Bound<'_, PyAny>> {
                     let kwargs = [
                         ("message", e.to_string().into_pyobject(py)?.into_any()),
