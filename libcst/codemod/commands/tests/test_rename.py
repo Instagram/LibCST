@@ -885,3 +885,36 @@ class TestRenameCommand(CodemodTest):
             quux.foo.baz()
         """
         self.assertCodemod(before, after, old_name="foo", new_name="quux.foo")
+
+    def test_attribute_of_call_or_subscript_unchanged(self) -> None:
+        code = """
+            import a
+
+            a.f().g
+            a.f(important_argument).g
+            a.f[0].g
+            a.f().g.h
+        """
+        self.assertCodemod(code, code, old_name="a.f.g", new_name="a.f.h")
+
+    def test_rename_inside_attribute_of_call_or_subscript(self) -> None:
+        before = """
+            import a
+            from a import f
+
+            a.f(a.f.g).g
+            a.f[a.f.g].g
+            a.f.g().g
+            f(f.g).g
+        """
+        after = """
+            import a
+            from a import f
+            from a.f import h
+
+            a.f(h).g
+            a.f[h].g
+            h().g
+            f(h).g
+        """
+        self.assertCodemod(before, after, old_name="a.f.g", new_name="a.f.h")
