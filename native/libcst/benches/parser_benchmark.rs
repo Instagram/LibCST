@@ -4,20 +4,18 @@
 // LICENSE file in the root directory of this source tree
 
 use std::{
+    hint::black_box,
     path::{Component, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use criterion::{
-    black_box, criterion_group, criterion_main, measurement::Measurement, BatchSize, BenchmarkId,
-    Criterion, Throughput,
+    criterion_group, criterion_main, measurement::Measurement, BenchmarkId, Criterion, Throughput,
 };
 use itertools::Itertools;
 use rayon::prelude::*;
 
-use libcst_native::{
-    parse_module, parse_tokens_without_whitespace, tokenize, Codegen, Config, Inflate,
-};
+use libcst_native::{parse_module, tokenize, with_deflated_module, Codegen, Inflate};
 
 #[cfg(not(windows))]
 const NEWLINE: &str = "\n";
@@ -32,7 +30,7 @@ fn load_all_fixtures_vec() -> Vec<String> {
         .components()
         .skip(1)
         .chain(
-            vec!["tests".as_ref(), "fixtures".as_ref()]
+            ["tests".as_ref(), "fixtures".as_ref()]
                 .into_iter()
                 .map(Component::Normal),
         )
@@ -40,10 +38,9 @@ fn load_all_fixtures_vec() -> Vec<String> {
 
     path.read_dir()
         .expect("read_dir")
-        .into_iter()
         .map(|file| {
             let path = file.unwrap().path();
-            std::fs::read_to_string(&path).expect("reading_file")
+            std::fs::read_to_string(path).expect("reading_file")
         })
         .collect()
 }
@@ -52,22 +49,25 @@ fn load_all_fixtures() -> String {
     load_all_fixtures_vec().join(NEWLINE)
 }
 
-pub fn inflate_benchmarks<T: Measurement>(c: &mut Criterion<T>) {
+pub fn inflate_benchmarks<T: Measurement<Value = Duration>>(c: &mut Criterion<T>) {
     let fixture = load_all_fixtures();
-    let tokens = tokenize(fixture.as_str()).expect("tokenize failed");
-    let tokvec = tokens.clone().into();
     let mut group = c.benchmark_group("inflate");
     group.bench_function("all", |b| {
-        b.iter_batched(
-            || {
-                let conf = Config::new(fixture.as_str(), &tokens);
-                let m = parse_tokens_without_whitespace(&tokvec, fixture.as_str(), None)
-                    .expect("parse failed");
-                (conf, m)
-            },
-            |(conf, m)| black_box(m.inflate(&conf)),
-            BatchSize::SmallInput,
-        )
+        // Only the inflation itself is measured, not building the deflated CST first.
+        b.iter_custom(|iters| {
+            let mut total = Duration::ZERO;
+            for _ in 0..iters {
+                total += with_deflated_module(fixture.as_str(), None, |m, config| {
+                    let start = Instant::now();
+                    let inflated = black_box(m.inflate(config));
+                    let elapsed = start.elapsed();
+                    inflated.expect("inflate failed");
+                    elapsed
+                })
+                .expect("parse failed");
+            }
+            total
+        })
     });
     group.finish();
 }
@@ -77,17 +77,7 @@ pub fn parser_benchmarks<T: Measurement>(c: &mut Criterion<T>) {
     let mut group = c.benchmark_group("parse");
     group.measurement_time(Duration::from_secs(15));
     group.bench_function("all", |b| {
-        b.iter_batched(
-            || tokenize(fixture.as_str()).expect("tokenize failed").into(),
-            |tokens| {
-                black_box(drop(parse_tokens_without_whitespace(
-                    &tokens,
-                    fixture.as_str(),
-                    None,
-                )))
-            },
-            BatchSize::SmallInput,
-        )
+        b.iter(|| black_box(with_deflated_module(fixture.as_str(), None, |m, _| drop(m))))
     });
     group.finish();
 }
@@ -151,7 +141,7 @@ pub fn parse_into_cst_multithreaded_benchmarks<T: Measurement + std::marker::Syn
                     b.iter_with_large_drop(|| {
                         expanded_fixtures
                             .par_iter()
-                            .map(|contents| black_box(parse_module(&contents, None)))
+                            .map(|contents| black_box(parse_module(contents, None)))
                             .collect::<Vec<_>>()
                     });
                 });

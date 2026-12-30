@@ -41,3 +41,12 @@ class RoundTripTests(TestCase):
                 mod = parse_module(src)
                 new_mod = mod.visit(transformer)
                 self.assertEqual(src, new_mod.code)
+
+    def test_continuation_before_trailing_comment_roundtrip(self) -> None:
+        for source in (
+            "if x:\n    y\n    \\\n# tail",
+            "if x:\n    y\n\\\n# tail",
+            "if x:\n    if y:\n        z\n    \\\n# tail",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(parse_module(source).code, source)

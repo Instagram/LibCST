@@ -49,14 +49,37 @@ fn impl_struct(ast: &DeriveInput, deflated: bool) -> TokenStream {
     };
 
     let (treyt, leftparen, rightparen) = idents(deflated);
-    let gen = quote! {
-        impl#generics #treyt#generics for #ident #generics {
+    // Only codegen reads the parentheses, so deflated nodes do not need accessors.
+    let accessors = (!deflated).then(|| {
+        quote! {
             fn lpar(&self) -> &Vec<#leftparen#generics> {
                 &self.lpar
             }
             fn rpar(&self) -> &Vec<#rightparen#generics> {
                 &self.rpar
             }
+        }
+    });
+    // Only deflated nodes are built from a token stream, where a node can have arbitrarily
+    // many redundant parentheses.
+    let all_parens = deflated.then(|| {
+        quote! {
+            fn with_all_parens(
+                self,
+                mut left: Vec<#leftparen#generics>,
+                right: Vec<#rightparen#generics>,
+            ) -> Self {
+                left.extend(self.lpar);
+                let mut rpar = self.rpar;
+                rpar.extend(right);
+                #[allow(clippy::needless_update)]
+                Self { lpar: left, rpar, ..self }
+            }
+        }
+    });
+    let gen = quote! {
+        impl#generics #treyt#generics for #ident #generics {
+            #accessors
             fn with_parens(self, left: #leftparen#generics, right: #rightparen#generics) -> Self {
                 let mut lpar = self.lpar;
                 let mut rpar = self.rpar;
@@ -65,6 +88,7 @@ fn impl_struct(ast: &DeriveInput, deflated: bool) -> TokenStream {
                 #[allow(clippy::needless_update)]
                 Self { lpar, rpar, ..self }
             }
+            #all_parens
         }
     };
     gen.into()
@@ -107,8 +131,8 @@ fn impl_enum(ast: &DeriveInput, e: &DataEnum, deflated: bool) -> TokenStream {
         ast.generics.clone()
     };
     let (treyt, leftparen, rightparen) = idents(deflated);
-    let gen = quote! {
-        impl#generics #treyt#generics for #ident #generics {
+    let accessors = (!deflated).then(|| {
+        quote! {
             fn lpar(&self) -> &Vec<#leftparen#generics> {
                 match self {
                     #(Self::#varnames(x) => x.lpar(),)*
@@ -119,11 +143,30 @@ fn impl_enum(ast: &DeriveInput, e: &DataEnum, deflated: bool) -> TokenStream {
                     #(Self::#varnames(x) => x.rpar(),)*
                 }
             }
+        }
+    });
+    let all_parens = deflated.then(|| {
+        quote! {
+            fn with_all_parens(
+                self,
+                left: Vec<#leftparen#generics>,
+                right: Vec<#rightparen#generics>,
+            ) -> Self {
+                match self {
+                    #(Self::#varnames(x) => Self::#varnames(x.with_all_parens(left, right)),)*
+                }
+            }
+        }
+    });
+    let gen = quote! {
+        impl#generics #treyt#generics for #ident #generics {
+            #accessors
             fn with_parens(self, left: #leftparen#generics, right: #rightparen#generics) -> Self {
                 match self {
                     #(Self::#varnames(x) => Self::#varnames(x.with_parens(left, right)),)*
                 }
             }
+            #all_parens
         }
     };
     gen.into()

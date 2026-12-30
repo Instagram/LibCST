@@ -54,18 +54,17 @@ pub(crate) mod inflate_helpers;
 
 pub(crate) mod deflated {
     pub use super::expression::{
-        DeflatedArg as Arg, DeflatedAsynchronous as Asynchronous, DeflatedAttribute as Attribute,
-        DeflatedAwait as Await, DeflatedBaseSlice as BaseSlice,
-        DeflatedBinaryOperation as BinaryOperation, DeflatedBooleanOperation as BooleanOperation,
-        DeflatedCall as Call, DeflatedCompFor as CompFor, DeflatedCompIf as CompIf,
-        DeflatedComparison as Comparison, DeflatedComparisonTarget as ComparisonTarget,
+        DeflatedArg as Arg, DeflatedAttribute as Attribute, DeflatedAwait as Await,
+        DeflatedBaseSlice as BaseSlice, DeflatedBinaryOperation as BinaryOperation,
+        DeflatedBooleanOperation as BooleanOperation, DeflatedCall as Call,
+        DeflatedCompFor as CompFor, DeflatedCompIf as CompIf, DeflatedComparison as Comparison,
+        DeflatedComparisonTarget as ComparisonTarget,
         DeflatedConcatenatedString as ConcatenatedString, DeflatedDict as Dict,
         DeflatedDictComp as DictComp, DeflatedDictElement as DictElement,
         DeflatedElement as Element, DeflatedEllipsis as Ellipsis, DeflatedExpression as Expression,
         DeflatedFloat as Float, DeflatedFormattedString as FormattedString,
         DeflatedFormattedStringContent as FormattedStringContent,
-        DeflatedFormattedStringExpression as FormattedStringExpression,
-        DeflatedFormattedStringText as FormattedStringText, DeflatedFrom as From,
+        DeflatedFormattedStringExpression as FormattedStringExpression, DeflatedFrom as From,
         DeflatedGeneratorExp as GeneratorExp, DeflatedIfExp as IfExp,
         DeflatedImaginary as Imaginary, DeflatedIndex as Index, DeflatedInteger as Integer,
         DeflatedLambda as Lambda, DeflatedLeftCurlyBrace as LeftCurlyBrace,
@@ -82,8 +81,7 @@ pub(crate) mod deflated {
         DeflatedString as String, DeflatedSubscript as Subscript,
         DeflatedSubscriptElement as SubscriptElement, DeflatedTemplatedString as TemplatedString,
         DeflatedTemplatedStringContent as TemplatedStringContent,
-        DeflatedTemplatedStringExpression as TemplatedStringExpression,
-        DeflatedTemplatedStringText as TemplatedStringText, DeflatedTuple as Tuple,
+        DeflatedTemplatedStringExpression as TemplatedStringExpression, DeflatedTuple as Tuple,
         DeflatedUnaryOperation as UnaryOperation, DeflatedYield as Yield,
         DeflatedYieldValue as YieldValue,
     };
@@ -92,8 +90,7 @@ pub(crate) mod deflated {
         DeflatedAssignEqual as AssignEqual, DeflatedAugOp as AugOp, DeflatedBinaryOp as BinaryOp,
         DeflatedBitOr as BitOr, DeflatedBooleanOp as BooleanOp, DeflatedColon as Colon,
         DeflatedComma as Comma, DeflatedCompOp as CompOp, DeflatedDot as Dot,
-        DeflatedImportStar as ImportStar, DeflatedSemicolon as Semicolon,
-        DeflatedUnaryOp as UnaryOp,
+        DeflatedSemicolon as Semicolon, DeflatedUnaryOp as UnaryOp,
     };
     pub use super::statement::{
         DeflatedAnnAssign as AnnAssign, DeflatedAnnotation as Annotation, DeflatedAsName as AsName,

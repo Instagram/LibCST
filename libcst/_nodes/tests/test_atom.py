@@ -673,13 +673,13 @@ class AtomTest(CSTNodeTest):
             {
                 "node": cst.FormattedString(
                     parts=(
-                        cst.FormattedStringText("\\N{X Y}"),
+                        cst.FormattedStringText("\\N{EN SPACE}"),
                         cst.FormattedStringExpression(
                             cst.Name(value="Z"),
                         ),
                     ),
                 ),
-                "code": 'f"\\N{X Y}{Z}"',
+                "code": 'f"\\N{EN SPACE}{Z}"',
                 "parser": parse_expression,
                 "expected_position": None,
             },
@@ -710,7 +710,7 @@ class AtomTest(CSTNodeTest):
                 "parser": parse_expression,
                 "expected_position": CodeRange((1, 1), (1, 4)),
             },
-            # Generator expression (doesn't make sense, but legal syntax)
+            # Generator expression
             {
                 "node": cst.FormattedString(
                     start='f"',
@@ -728,14 +728,14 @@ class AtomTest(CSTNodeTest):
                                         value="y",
                                     ),
                                 ),
-                                lpar=[],
-                                rpar=[],
+                                lpar=[cst.LeftParen()],
+                                rpar=[cst.RightParen()],
                             ),
                         ),
                     ],
                     end='"',
                 ),
-                "code": 'f"{x for x in y}"',
+                "code": 'f"{(x for x in y)}"',
                 "parser": parse_expression,
                 "expected_position": None,
             },

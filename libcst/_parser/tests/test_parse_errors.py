@@ -162,6 +162,39 @@ class ParseErrorsTest(UnitTest):
         # make sure str() doesn't blow up
         self.assertIn("Syntax Error", str(cm.exception))
 
+    def test_error_positions(self) -> None:
+        # Lines are one-indexed, including for errors on the last line, after a lone
+        # carriage return, and in empty input.
+        for code, raw_line in (
+            ("x = )\ny = 1\n", 1),
+            ("x = 1\ny = )\n", 2),
+            ("x = 1\ry = )\r", 2),
+        ):
+            with self.assertRaises(cst.ParserSyntaxError) as cm:
+                cst.parse_module(code)
+            self.assertEqual(cm.exception.raw_line, raw_line, code)
+            self.assertGreater(cm.exception.raw_column, 0, code)
+            self.assertIn("Syntax Error", str(cm.exception))
+
+        for parse_fn in (cst.parse_expression, cst.parse_statement):
+            with self.assertRaises(cst.ParserSyntaxError) as cm:
+                parse_fn("")
+            self.assertEqual(cm.exception.raw_line, 1)
+            self.assertIn("Syntax Error", str(cm.exception))
+
+    def test_try_else_without_except(self) -> None:
+        # Ruff accepts an else when a finally follows it, but a Try cannot
+        # represent one without a handler, so the parser must reject it
+        # rather than let CST validation raise CSTValidationError.
+        for code, raw_line in (
+            ("try: pass\nelse: pass\nfinally: pass\n", 2),
+            ("if x:\n    try: pass\n    else: pass\n    finally: pass\n", 3),
+        ):
+            for parse_fn in (cst.parse_module, cst.parse_statement):
+                with self.assertRaises(cst.ParserSyntaxError) as cm:
+                    parse_fn(code)
+                self.assertEqual(cm.exception.raw_line, raw_line, code)
+
     def test_native_fallible_into_py(self) -> None:
         with patch("libcst._nodes.expression.Name._validate") as await_validate:
             await_validate.side_effect = CSTValidationError("validate is broken")
