@@ -288,24 +288,6 @@ class ClassDefCreationTest(CSTNodeTest):
                 "Keywords must be arguments with keywords, starred arguments, "
                 "or dictionary expansions.",
             ),
-            # A dictionary expansion belongs in keywords, not bases.
-            (
-                lambda: cst.ClassDef(
-                    name=cst.Name("Foo"),
-                    body=cst.SimpleStatementSuite((cst.Pass(),)),
-                    bases=(cst.Arg(star="**", value=cst.Name("one")),),
-                ),
-                "Bases must be arguments without keywords or dictionary expansions.",
-            ),
-            # A starred base in keywords must follow a keyword argument.
-            (
-                lambda: cst.ClassDef(
-                    name=cst.Name("Foo"),
-                    body=cst.SimpleStatementSuite((cst.Pass(),)),
-                    keywords=(cst.Arg(star="*", value=cst.Name("one")),),
-                ),
-                "Starred arguments in keywords must follow a keyword argument.",
-            ),
             # A starred argument may not follow a dictionary expansion.
             (
                 lambda: cst.ClassDef(
@@ -315,6 +297,15 @@ class ClassDefCreationTest(CSTNodeTest):
                         cst.Arg(star="**", value=cst.Name("one")),
                         cst.Arg(star="*", value=cst.Name("two")),
                     ),
+                ),
+                "Starred arguments cannot follow dictionary expansions.",
+            ),
+            (
+                lambda: cst.ClassDef(
+                    name=cst.Name("Foo"),
+                    body=cst.SimpleStatementSuite((cst.Pass(),)),
+                    bases=(cst.Arg(star="**", value=cst.Name("one")),),
+                    keywords=(cst.Arg(star="*", value=cst.Name("two")),),
                 ),
                 "Starred arguments cannot follow dictionary expansions.",
             ),
@@ -563,3 +554,19 @@ class ClassDefParserTest(CSTNodeTest):
     )
     def test_valid(self, **kwargs: Any) -> None:
         self.validate_node(**kwargs, parser=parse_statement)
+
+    def test_remove_keyword_before_starred_base(self) -> None:
+        class RemoveMetaclass(cst.CSTTransformer):
+            def leave_Arg(
+                self, original_node: cst.Arg, updated_node: cst.Arg
+            ) -> cst.Arg | cst.RemovalSentinel:
+                keyword = updated_node.keyword
+                if keyword is not None and keyword.value == "metaclass":
+                    return cst.RemoveFromParent()
+                return updated_node
+
+        module = cst.parse_module("class Foo(Bar, metaclass=M, *bases): pass\n")
+        self.assertEqual(
+            module.visit(RemoveMetaclass()).code,
+            "class Foo(Bar, *bases): pass\n",
+        )

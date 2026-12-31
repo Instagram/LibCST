@@ -2085,14 +2085,13 @@ class ClassDef(BaseCompoundStatement):
     #: The class body.
     body: BaseSuite
 
-    #: Sequence of base classes this class inherits from that appear before
-    #: any keyword arguments.
+    #: Sequence of base classes this class inherits from. A starred base that
+    #: follows a keyword argument is stored in ``keywords`` instead.
     bases: Sequence[Arg] = ()
 
-    #: Sequence of arguments that appear after the bases, such as keyword
-    #: arguments (``metaclass``) and starred base classes that follow a
-    #: keyword argument (for example, ``class C(metaclass=M, *bases)``). A
-    #: starred argument may not follow a dictionary expansion (``**``).
+    #: Sequence of keywords, such as "metaclass". To preserve source order, this
+    #: also holds starred bases that follow a keyword argument, as in
+    #: ``class C(metaclass=M, *bases)``.
     keywords: Sequence[Arg] = ()
 
     #: Sequence of decorators applied to this class.
@@ -2160,38 +2159,22 @@ class ClassDef(BaseCompoundStatement):
             )
 
     def _validate_args(self) -> None:
-        if any(arg.keyword is not None or arg.star == "**" for arg in self.bases):
-            raise CSTValidationError(
-                "Bases must be arguments without keywords or dictionary expansions."
-            )
-        seen_keyword = False
-        seen_dictionary_expansion = False
+        if any((arg.keyword is not None) for arg in self.bases):
+            raise CSTValidationError("Bases must be arguments without keywords.")
+        seen_dictionary_expansion = any(arg.star == "**" for arg in self.bases)
         for arg in self.keywords:
-            if arg.keyword is not None:
-                seen_keyword = True
-                continue
             if arg.star == "**":
-                seen_keyword = True
                 seen_dictionary_expansion = True
-                continue
-            if arg.star == "*":
+            elif arg.star == "*":
                 if seen_dictionary_expansion:
                     raise CSTValidationError(
                         "Starred arguments cannot follow dictionary expansions."
                     )
-                if not seen_keyword:
-                    raise CSTValidationError(
-                        "Starred arguments in keywords must follow a keyword argument."
-                    )
-                # A starred base class may follow a keyword argument, as in
-                # ``class C(metaclass=M, *bases)``. It is stored in
-                # ``keywords`` so that bases-before-keywords codegen keeps
-                # the source order.
-                continue
-            raise CSTValidationError(
-                "Keywords must be arguments with keywords, starred arguments, "
-                "or dictionary expansions."
-            )
+            elif arg.keyword is None:
+                raise CSTValidationError(
+                    "Keywords must be arguments with keywords, starred arguments, "
+                    "or dictionary expansions."
+                )
 
     def _validate(self) -> None:
         self._validate_whitespace()

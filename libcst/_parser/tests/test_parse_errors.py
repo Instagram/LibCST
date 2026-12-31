@@ -172,7 +172,10 @@ class ParseErrorsTest(UnitTest):
 
     def test_class_arg_starred_expansion_after_dictionary_expansion(self) -> None:
         # CPython rejects a starred base after ``**kwargs`` in a class header.
-        with self.assertRaises(cst.ParserSyntaxError):
+        with self.assertRaisesRegex(
+            cst.ParserSyntaxError,
+            "Iterable argument unpacking cannot follow keyword argument unpacking",
+        ):
             cst.parse_statement("class Cls(**first, *second): ...")
 
     def test_try_else_without_except(self) -> None:

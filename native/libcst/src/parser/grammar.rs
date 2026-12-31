@@ -1293,24 +1293,16 @@ fn make_class_def<'input, 'a>(
         if let Some(args) = args {
             let mut current_arg = &mut bases;
             let mut seen_keyword = false;
-            let mut seen_dictionary_expansion = false;
             for arg in args {
                 if arg.star == "**" || arg.keyword.is_some() {
                     current_arg = &mut keywords;
                     seen_keyword = true;
                 }
-                // A starred base may follow a named keyword argument
-                // (``class C(metaclass=M, *bases)``), but not a dictionary
-                // expansion, and a plain positional argument may not follow
-                // any keyword argument.
-                if seen_dictionary_expansion && arg.star == "*" {
-                    return Err("Iterable argument unpacking follows keyword argument unpacking");
-                }
+                // A starred base may follow a keyword argument, as in
+                // `class C(metaclass=M, *bases)`. It goes in `keywords` to keep
+                // the source order. Ruff already rejects one that follows `**`.
                 if seen_keyword && arg.star.is_empty() && arg.keyword.is_none() {
                     return Err("Positional argument follows keyword argument");
-                }
-                if arg.star == "**" {
-                    seen_dictionary_expansion = true;
                 }
                 // TODO: libcst-python does validation here
                 current_arg.push(arg);

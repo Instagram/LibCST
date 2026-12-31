@@ -1210,26 +1210,16 @@ def convert_classdef(config: ParserConfig, children: Sequence[Any]) -> Any:
         keywords: List[Arg] = []
 
         current_arg = bases
-        seen_keyword = False
-        seen_dictionary_expansion = False
         for arg in args:
             if arg.star == "**" or arg.keyword is not None:
                 current_arg = keywords
-                seen_keyword = True
-            # Some quick validation. A starred base may follow a named
-            # keyword argument (``class C(metaclass=M, *bases)``), but not a
-            # dictionary expansion, and a plain positional argument may not
-            # follow any keyword argument.
-            if seen_dictionary_expansion and arg.star == "*":
-                raise PartialParserSyntaxError(
-                    "Iterable argument unpacking follows keyword argument unpacking."
-                )
-            if seen_keyword and arg.star == "" and arg.keyword is None:
+            # Some quick validation
+            if current_arg is keywords and (
+                arg.star == "*" or (arg.star == "" and arg.keyword is None)
+            ):
                 raise PartialParserSyntaxError(
                     "Positional argument follows keyword argument."
                 )
-            if arg.star == "**":
-                seen_dictionary_expansion = True
             current_arg.append(arg)
 
         return ClassDef(
