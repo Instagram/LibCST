@@ -1842,6 +1842,52 @@ class ScopeProviderTest(UnitTest):
                     ),
                 )
 
+    def test_walrus_in_comprehension(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+            y = 0
+            def f(rows):
+                [[y := a for a in row] for row in rows]
+                return y
+            """
+        )
+        func_body = ensure_type(m.body[1], cst.FunctionDef).body.body
+        outer_comp = ensure_type(
+            ensure_type(
+                ensure_type(func_body[0], cst.SimpleStatementLine).body[0], cst.Expr
+            ).value,
+            cst.ListComp,
+        )
+        inner_comp = ensure_type(outer_comp.elt, cst.ListComp)
+        walrus = ensure_type(inner_comp.elt, cst.NamedExpr)
+        returned = ensure_type(
+            ensure_type(func_body[1], cst.SimpleStatementLine).body[0], cst.Return
+        ).value
+
+        func_scope = scopes[func_body[0]]
+        self.assertIsInstance(func_scope, FunctionScope)
+        self.assertIs(scopes[walrus.target], func_scope)
+        self.assertIsInstance(scopes[walrus.value], ComprehensionScope)
+
+        (assignment,) = func_scope.assignments["y"]
+        self.assertIs(ensure_type(assignment, Assignment).node, walrus.target)
+        self.assertEqual([ref.node for ref in assignment.references], [returned])
+        (global_assignment,) = scopes[m].assignments["y"]
+        self.assertEqual(len(global_assignment.references), 0)
+
+    def test_walrus_in_comprehension_with_global(self) -> None:
+        m, scopes = get_scope_metadata_provider(
+            """
+            y = 0
+            def f(row):
+                global y
+                [y := a for a in row]
+            """
+        )
+        func_body = ensure_type(m.body[1], cst.FunctionDef).body.body
+        self.assertEqual(len(scopes[m].assignments["y"]), 2)
+        self.assertEqual(len(scopes[func_body[1]].assignments["y"]), 0)
+
     @data_provider(
         {
             "TypeVar": {

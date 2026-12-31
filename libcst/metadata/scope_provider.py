@@ -750,11 +750,11 @@ class ComprehensionScope(LocalScope):
         [i for i in range(10)]
 
     The variable ``i`` is only viewable within the ComprehensionScope.
-    """
 
-    # TODO: Assignment expressions (Python 3.8) will complicate ComprehensionScopes,
-    # and will require us to handle such assignments as non-local.
-    # https://www.python.org/dev/peps/pep-0572/#scope-of-the-target
+    The target of an assignment expression is bound in the scope containing the
+    outermost comprehension instead. See `PEP-572
+    <https://www.python.org/dev/peps/pep-0572/#scope-of-the-target>`_.
+    """
 
     def _make_name_prefix(self) -> str:
         # filter falsey strings out
@@ -1157,6 +1157,19 @@ class ScopeVisitor(cst.CSTVisitor):
                 node.value.visit(self)
             else:
                 node.elt.visit(self)
+        return False
+
+    def visit_NamedExpr(self, node: cst.NamedExpr) -> Optional[bool]:
+        scope = self.scope
+        while isinstance(scope, ComprehensionScope):
+            scope = scope.parent
+        if scope is self.scope:
+            return True
+        with self._switch_scope(scope):
+            node.target.visit(self)
+        # on_leave only does this for the current scope
+        scope._assignment_count += 1
+        node.value.visit(self)
         return False
 
     def visit_For(self, node: cst.For) -> Optional[bool]:
