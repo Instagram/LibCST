@@ -65,6 +65,31 @@ class ClassDefCreationTest(CSTNodeTest):
                 "code": "class Foo(metaclass = Bar): pass\n",
                 "expected_position": CodeRange((1, 0), (1, 32)),
             },
+            # Starred base after a keyword argument render test
+            {
+                "node": cst.ClassDef(
+                    cst.Name("Foo"),
+                    cst.SimpleStatementSuite((cst.Pass(),)),
+                    bases=(cst.Arg(cst.Name("Bar")),),
+                    keywords=(
+                        cst.Arg(keyword=cst.Name("metaclass"), value=cst.Name("M")),
+                        cst.Arg(star="*", value=cst.Name("bases")),
+                    ),
+                ),
+                "code": "class Foo(Bar, metaclass = M, *bases): pass\n",
+            },
+            {
+                "node": cst.ClassDef(
+                    cst.Name("Foo"),
+                    cst.SimpleStatementSuite((cst.Pass(),)),
+                    keywords=(
+                        cst.Arg(keyword=cst.Name("metaclass"), value=cst.Name("M")),
+                        cst.Arg(star="*", value=cst.Name("bases")),
+                        cst.Arg(keyword=cst.Name("other"), value=cst.Name("N")),
+                    ),
+                ),
+                "code": "class Foo(metaclass = M, *bases, other = N): pass\n",
+            },
             # Iterator expansion render test
             {
                 "node": cst.ClassDef(
@@ -85,6 +110,20 @@ class ClassDefCreationTest(CSTNodeTest):
                     ),
                 ),
                 "code": "class Foo(*one, *two, *three): pass\n",
+            },
+            # Multiple starred bases after keyword arguments render test
+            {
+                "node": cst.ClassDef(
+                    cst.Name("Foo"),
+                    cst.SimpleStatementSuite((cst.Pass(),)),
+                    keywords=(
+                        cst.Arg(keyword=cst.Name("metaclass"), value=cst.Name("M")),
+                        cst.Arg(star="*", value=cst.Name("bases")),
+                        cst.Arg(keyword=cst.Name("other"), value=cst.Name("N")),
+                        cst.Arg(star="*", value=cst.Name("more")),
+                    ),
+                ),
+                "code": ("class Foo(metaclass = M, *bases, other = N, *more): pass\n"),
             },
             # Dictionary expansion render test
             {
@@ -239,6 +278,37 @@ class ClassDefCreationTest(CSTNodeTest):
                 ),
                 "at least one space between 'class' and name",
             ),
+            # A plain positional argument may not appear in keywords.
+            (
+                lambda: cst.ClassDef(
+                    name=cst.Name("Foo"),
+                    body=cst.SimpleStatementSuite((cst.Pass(),)),
+                    keywords=(cst.Arg(cst.Name("Bar")),),
+                ),
+                "Keywords must be arguments with keywords, starred arguments, "
+                "or dictionary expansions.",
+            ),
+            # A starred argument may not follow a dictionary expansion.
+            (
+                lambda: cst.ClassDef(
+                    name=cst.Name("Foo"),
+                    body=cst.SimpleStatementSuite((cst.Pass(),)),
+                    keywords=(
+                        cst.Arg(star="**", value=cst.Name("one")),
+                        cst.Arg(star="*", value=cst.Name("two")),
+                    ),
+                ),
+                "Starred arguments cannot follow dictionary expansions.",
+            ),
+            (
+                lambda: cst.ClassDef(
+                    name=cst.Name("Foo"),
+                    body=cst.SimpleStatementSuite((cst.Pass(),)),
+                    bases=(cst.Arg(star="**", value=cst.Name("one")),),
+                    keywords=(cst.Arg(star="*", value=cst.Name("two")),),
+                ),
+                "Starred arguments cannot follow dictionary expansions.",
+            ),
         )
     )
     def test_invalid(
@@ -380,6 +450,58 @@ class ClassDefParserTest(CSTNodeTest):
                 ),
                 "code": "class Foo(**one, **two, **three): pass\n",
             },
+            # Starred base after a keyword argument render test
+            {
+                "node": cst.ClassDef(
+                    cst.Name("Foo"),
+                    cst.SimpleStatementSuite((cst.Pass(),)),
+                    lpar=cst.LeftParen(),
+                    bases=(
+                        cst.Arg(
+                            cst.Name("Bar"),
+                            comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
+                        ),
+                    ),
+                    keywords=(
+                        cst.Arg(
+                            keyword=cst.Name("metaclass"),
+                            equal=cst.AssignEqual(),
+                            value=cst.Name("M"),
+                            comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
+                        ),
+                        cst.Arg(star="*", value=cst.Name("bases")),
+                    ),
+                    rpar=cst.RightParen(),
+                ),
+                "code": "class Foo(Bar, metaclass = M, *bases): pass\n",
+            },
+            {
+                "node": cst.ClassDef(
+                    cst.Name("Foo"),
+                    cst.SimpleStatementSuite((cst.Pass(),)),
+                    lpar=cst.LeftParen(),
+                    keywords=(
+                        cst.Arg(
+                            keyword=cst.Name("metaclass"),
+                            equal=cst.AssignEqual(),
+                            value=cst.Name("M"),
+                            comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
+                        ),
+                        cst.Arg(
+                            star="*",
+                            value=cst.Name("bases"),
+                            comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
+                        ),
+                        cst.Arg(
+                            keyword=cst.Name("other"),
+                            equal=cst.AssignEqual(),
+                            value=cst.Name("N"),
+                        ),
+                    ),
+                    rpar=cst.RightParen(),
+                ),
+                "code": "class Foo(metaclass = M, *bases, other = N): pass\n",
+            },
             # Decorator render tests
             {
                 "node": cst.ClassDef(
@@ -432,3 +554,19 @@ class ClassDefParserTest(CSTNodeTest):
     )
     def test_valid(self, **kwargs: Any) -> None:
         self.validate_node(**kwargs, parser=parse_statement)
+
+    def test_remove_keyword_before_starred_base(self) -> None:
+        class RemoveMetaclass(cst.CSTTransformer):
+            def leave_Arg(
+                self, original_node: cst.Arg, updated_node: cst.Arg
+            ) -> cst.Arg | cst.RemovalSentinel:
+                keyword = updated_node.keyword
+                if keyword is not None and keyword.value == "metaclass":
+                    return cst.RemoveFromParent()
+                return updated_node
+
+        module = cst.parse_module("class Foo(Bar, metaclass=M, *bases): pass\n")
+        self.assertEqual(
+            module.visit(RemoveMetaclass()).code,
+            "class Foo(Bar, *bases): pass\n",
+        )

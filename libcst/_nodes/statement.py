@@ -2085,10 +2085,13 @@ class ClassDef(BaseCompoundStatement):
     #: The class body.
     body: BaseSuite
 
-    #: Sequence of base classes this class inherits from.
+    #: Sequence of base classes this class inherits from. A starred base that
+    #: follows a keyword argument is stored in ``keywords`` instead.
     bases: Sequence[Arg] = ()
 
-    #: Sequence of keywords, such as "metaclass".
+    #: Sequence of keywords, such as "metaclass". To preserve source order, this
+    #: also holds starred bases that follow a keyword argument, as in
+    #: ``class C(metaclass=M, *bases)``.
     keywords: Sequence[Arg] = ()
 
     #: Sequence of decorators applied to this class.
@@ -2158,10 +2161,20 @@ class ClassDef(BaseCompoundStatement):
     def _validate_args(self) -> None:
         if any((arg.keyword is not None) for arg in self.bases):
             raise CSTValidationError("Bases must be arguments without keywords.")
-        if any((arg.keyword is None and arg.star != "**") for arg in self.keywords):
-            raise CSTValidationError(
-                "Keywords must be arguments with keywords or dictionary expansions."
-            )
+        seen_dictionary_expansion = any(arg.star == "**" for arg in self.bases)
+        for arg in self.keywords:
+            if arg.star == "**":
+                seen_dictionary_expansion = True
+            elif arg.star == "*":
+                if seen_dictionary_expansion:
+                    raise CSTValidationError(
+                        "Starred arguments cannot follow dictionary expansions."
+                    )
+            elif arg.keyword is None:
+                raise CSTValidationError(
+                    "Keywords must be arguments with keywords, starred arguments, "
+                    "or dictionary expansions."
+                )
 
     def _validate(self) -> None:
         self._validate_whitespace()

@@ -1298,9 +1298,10 @@ fn make_class_def<'input, 'a>(
                     current_arg = &mut keywords;
                     seen_keyword = true;
                 }
-                if seen_keyword
-                    && (arg.star == "*" || (arg.star.is_empty() && arg.keyword.is_none()))
-                {
+                // A starred base may follow a keyword argument, as in
+                // `class C(metaclass=M, *bases)`. It goes in `keywords` to keep
+                // the source order. Ruff already rejects one that follows `**`.
+                if seen_keyword && arg.star.is_empty() && arg.keyword.is_none() {
                     return Err("Positional argument follows keyword argument");
                 }
                 // TODO: libcst-python does validation here
