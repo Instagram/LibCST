@@ -777,8 +777,7 @@ class FormattedStringExpression(BaseFormattedStringContent):
     )
 
     #: Whitespace after the ``expression``, but before the ``conversion``,
-    #: ``format_spec`` and the closing curly brace (``}``). Python does not
-    #: allow whitespace inside or after a ``conversion`` or ``format_spec``.
+    #: ``format_spec`` and the closing curly brace (``}``).
     whitespace_after_expression: BaseParenthesizableWhitespace = SimpleWhitespace.field(
         ""
     )
@@ -787,6 +786,10 @@ class FormattedStringExpression(BaseFormattedStringContent):
     #: such as ``f"{x=}"``. See the `Python 3.8 release notes
     #: <https://docs.python.org/3/whatsnew/3.8.html#f-strings-support-for-self-documenting-expressions-and-debugging>`_.
     equal: Optional[AssignEqual] = None
+
+    #: Whitespace after the conversion (e.g. ``!r``), before the format
+    #: specifier's colon or the closing curly brace.
+    whitespace_after_conversion: Optional[BaseParenthesizableWhitespace] = None
 
     def _validate(self) -> None:
         if self.conversion is not None and self.conversion not in ("s", "r", "a"):
@@ -812,6 +815,12 @@ class FormattedStringExpression(BaseFormattedStringContent):
                 visitor,
             ),
             conversion=self.conversion,
+            whitespace_after_conversion=visit_optional(
+                self,
+                "whitespace_after_conversion",
+                self.whitespace_after_conversion,
+                visitor,
+            ),
             format_spec=(
                 visit_sequence(self, "format_spec", format_spec, visitor)
                 if format_spec is not None
@@ -831,6 +840,8 @@ class FormattedStringExpression(BaseFormattedStringContent):
         if conversion is not None:
             state.add_token("!")
             state.add_token(conversion)
+        if self.whitespace_after_conversion is not None:
+            self.whitespace_after_conversion._codegen(state)
         format_spec = self.format_spec
         if format_spec is not None:
             state.add_token(":")
@@ -872,6 +883,8 @@ class FormattedString(_BasePrefixedString):
                 whitespace_after_expression=SimpleWhitespace(
                     value='',
                 ),
+                equal=None,
+                whitespace_after_conversion=None,
             ),
             FormattedStringText(
                 value='ef',

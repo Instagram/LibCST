@@ -1432,6 +1432,7 @@ fn make_fstring_expression<'input, 'a>(
         equal,
         lbrace_tok,
         after_expr_tok,
+        after_conversion_tok: conversion_tok.map(|_| format_tok.unwrap_or(rbrace_tok)),
     }
 }
 

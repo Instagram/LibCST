@@ -2547,11 +2547,14 @@ pub struct FormattedStringExpression<'a> {
     pub whitespace_before_expression: ParenthesizableWhitespace<'a>,
     pub whitespace_after_expression: ParenthesizableWhitespace<'a>,
     pub equal: Option<AssignEqual<'a>>,
+    pub whitespace_after_conversion: Option<ParenthesizableWhitespace<'a>>,
 
     pub(crate) lbrace_tok: TokenRef<'a>,
     // This is None if there's an equal sign, otherwise it's the first token of
     // (conversion, format spec, right brace) in that order
     pub(crate) after_expr_tok: Option<TokenRef<'a>>,
+    // The format spec's colon or the closing brace, only if a conversion is present.
+    pub(crate) after_conversion_tok: Option<TokenRef<'a>>,
 }
 
 impl<'r, 'a> Inflate<'a> for DeflatedFormattedStringExpression<'r, 'a> {
@@ -2572,6 +2575,13 @@ impl<'r, 'a> Inflate<'a> for DeflatedFormattedStringExpression<'r, 'a> {
         } else {
             Default::default()
         };
+        let whitespace_after_conversion = if let Some(tok) = self.after_conversion_tok {
+            let ws =
+                parse_parenthesizable_whitespace(config, &mut config.state(tok.whitespace_before))?;
+            (ws != ParenthesizableWhitespace::default()).then_some(ws)
+        } else {
+            None
+        };
         let format_spec = self.format_spec.inflate(config)?;
         Ok(Self::Inflated {
             expression,
@@ -2580,6 +2590,7 @@ impl<'r, 'a> Inflate<'a> for DeflatedFormattedStringExpression<'r, 'a> {
             whitespace_before_expression,
             whitespace_after_expression,
             equal,
+            whitespace_after_conversion,
         })
     }
 }
@@ -2596,6 +2607,9 @@ impl<'a> Codegen<'a> for FormattedStringExpression<'a> {
         if let Some(conv) = &self.conversion {
             state.add_token("!");
             state.add_token(conv);
+        }
+        if let Some(ws) = &self.whitespace_after_conversion {
+            ws.codegen(state);
         }
         if let Some(specs) = &self.format_spec {
             state.add_token(":");

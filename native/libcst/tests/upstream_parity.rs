@@ -7,12 +7,14 @@
 
 use std::path::Path;
 
+// The PEG release predates this field. Compare the old shape only when it is absent.
+fn upstream_debug(module: &libcst_native::Module<'_>) -> String {
+    format!("{module:?}").replace(", whitespace_after_conversion: None }", " }")
+}
+
 /// Parses `src` with both crates and checks that both succeed with the same CST.
 fn assert_same_as_upstream(src: &str) {
-    let ours = format!(
-        "{:?}",
-        libcst_native::parse_module(src, None).expect("should parse")
-    );
+    let ours = upstream_debug(&libcst_native::parse_module(src, None).expect("should parse"));
     let theirs = format!(
         "{:?}",
         libcst_upstream::parse_module(src, None).expect("upstream should parse")
@@ -43,7 +45,7 @@ fn fixtures() {
         let theirs = libcst_upstream::parse_module(&src, None)
             .unwrap_or_else(|e| panic!("upstream should parse {}: {e}", path.display()));
         assert_eq!(
-            format!("{ours:?}"),
+            upstream_debug(&ours),
             format!("{theirs:?}"),
             "CSTs should match for {}",
             path.display()

@@ -28,6 +28,16 @@ fn all_fixtures() -> impl Iterator<Item = (PathBuf, String)> {
 }
 
 #[test]
+fn fstring_conversion_whitespace() {
+    for input in ["f\"{x!s  }\"\n", "f\"{x=!r  :>10}\"\n"] {
+        let module = parse_module(input, None).unwrap();
+        let mut state = Default::default();
+        module.codegen(&mut state);
+        assert_eq!(state.to_string(), input);
+    }
+}
+
+#[test]
 fn roundtrip_fixtures() {
     for (path, input) in all_fixtures() {
         let input = if let Some(stripped) = input.strip_prefix('\u{feff}') {
