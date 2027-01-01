@@ -875,6 +875,17 @@ class AtomTest(CSTNodeTest):
 
     @data_provider(
         (
+            ('f"{x!s  }"',),
+            ('f"{x = !r\t:>10}"',),
+            ('f"{x!a # comment\n}"',),
+            ('f"{x:>{width!s  }}"',),
+        )
+    )
+    def test_fstring_conversion_whitespace(self, code: str) -> None:
+        self.validate_node(parse_expression(code), code)
+
+    @data_provider(
+        (
             {
                 "node": cst.FormattedStringExpression(
                     cst.Name("today"),
