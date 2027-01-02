@@ -41,6 +41,15 @@ class ConvertPercentFormatStringCommandTest(CodemodTest):
             '"a list: %s" % " ".join(var)', '''f"a list: {' '.join(var)}"'''
         )  # escape quote
 
+    def test_preserve_unsupported_tuple_arguments(self) -> None:
+        for code in (
+            '"%s" % (value, side_effect())',
+            '"%s %s" % (*items, "c")',
+            '"%s %s" % (value,)',
+        ):
+            with self.subTest(code=code):
+                self.assertCodemod(code, code)
+
     def test_not_supported_case(self) -> None:
         code = '"%s" % obj.this_is_a_very_long_expression(parameter)["a_very_long_key"]'
         self.assertCodemod(code, code)
